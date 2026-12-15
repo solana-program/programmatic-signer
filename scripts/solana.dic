@@ -84,3 +84,8 @@ TLV
 verifier/S
 relayer/S
 untrusted
+BPF
+FIPS
+Keccak
+SHAKE256
+syscall/S

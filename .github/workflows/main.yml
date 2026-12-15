@@ -8,9 +8,9 @@ on:
 env:
   IDL_PACKAGES: "['workspace']"
   JS_PACKAGES: "['clients-js']"
-  RUST_PACKAGES: "['clients-cli', 'core', 'core-tests-mock', 'ed25519-interface', 'ed25519-program']"
-  SBPF_PROGRAM_PACKAGES: "['core-tests-mock', 'ed25519-program']"
-  NO_STD_ALLOC_PACKAGES: "['core', 'ed25519-interface', 'ed25519-program']"
+  RUST_PACKAGES: "['clients-cli', 'core', 'core-tests-mock', 'ed25519-interface', 'ed25519-program', 'mldsa44-interface', 'mldsa44-program']"
+  SBPF_PROGRAM_PACKAGES: "['core-tests-mock', 'ed25519-program', 'mldsa44-program']"
+  NO_STD_ALLOC_PACKAGES: "['core', 'ed25519-interface', 'ed25519-program', 'mldsa44-interface', 'mldsa44-program']"
 
 jobs:
   set_env:

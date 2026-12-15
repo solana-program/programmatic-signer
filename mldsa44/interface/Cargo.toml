@@ -1,0 +1,32 @@
+[package]
+name = "spl-mldsa44-programmatic-signer-interface"
+version = "0.1.0"
+description = "Interface for the SPL ML-DSA-44 Programmatic Signer program"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["rlib"]
+
+[package.metadata.solana]
+program-id = "6WGm5ZRV9xLUVZ6ebdqj1NnWywPHwWvyH5Ugk3DBDyNf"
+
+[lints]
+workspace = true
+
+[dependencies]
+solana-address = { workspace = true, features = ["curve25519", "decode", "sha2"] }
+solana-hash = { workspace = true }
+solana-ml-dsa = { workspace = true }
+solana-program-error = { workspace = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+spl-programmatic-signer-core = { workspace = true }
+wincode = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+fips204 = { workspace = true }
+solana-address = { workspace = true, features = ["atomic"] }
+solana-program-error = { workspace = true }
