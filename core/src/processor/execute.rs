@@ -110,8 +110,10 @@ pub fn process_execute<S: SignatureScheme>(
         &message_bytes,
     )?;
 
-    // A message-only signer could never sign WithdrawNonce or CloseNonce, stranding the nonce
-    // account
+    // Execute advances the nonce inline without a CPI, whereas WithdrawNonce and CloseNonce
+    // require runtime signer privilege. Therefore, we prevent message-only signers from serving
+    // as nonce authorities so callers don't use a nonce account they can't later withdraw from
+    // or close via Execute.
     if !signers.can_sign_cpi(consume.authority) {
         return Err(ProgramError::MissingRequiredSignature);
     }
@@ -274,6 +276,9 @@ fn verify_signers<S: SignatureScheme>(
         if !account.is_signer() {
             return Err(ProgramError::MissingRequiredSignature);
         }
+        // Can only fill `None` or upgrade a message signer. Programmatic signers are this
+        // program's PDAs and cannot pass `is_signer()` above because neither self-CPI nor
+        // indirect CPI can call Execute.
         verified[index] = Some(VerifiedSigner::Relay);
     }
 

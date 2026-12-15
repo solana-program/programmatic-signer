@@ -187,6 +187,11 @@ pub enum Instruction<Sig> {
     /// bytes. To cancel pending messages, advance the nonce with a random salt (see
     /// `message::cancellation_message`) so the next nonce cannot be predicted.
     ///
+    /// As in top-level Solana transactions, `CompiledInstruction` privileges merge across the
+    /// whole message (including `ConsumeNonce`), so each inner CPI receives an account's
+    /// message-wide writable and CPI-signer flags. Do not bundle untrusted instructions that
+    /// reference privileged accounts.
+    ///
     /// Accounts:
     /// - Every account in `v1::Message::account_keys`, in header order.
     #[cfg_attr(

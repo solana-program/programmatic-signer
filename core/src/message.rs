@@ -73,6 +73,10 @@ impl From<MessageError> for ExecutionMessageError {
 /// for account 0, trying `nonce_authority` first and then `additional_signers`. Because no
 /// payload instruction references that account, no CPI gains extra write access. Returns
 /// [`ExecutionMessageError::NoWritableSigner`] if none is available.
+///
+/// Like top-level Solana transactions, compiling into a `v1::Message` merges writable and signer
+/// privileges across all instructions (including `ConsumeNonce`), so avoid bundling untrusted
+/// instructions that reference privileged accounts.
 pub fn execution_message(
     program_id: &Address,
     nonce_account: &Address,
