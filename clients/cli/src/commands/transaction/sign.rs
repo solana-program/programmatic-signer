@@ -7,7 +7,10 @@ use {
         },
         v1_transaction::{ComputeBudget, ensure_transaction_size, relay_message},
     },
-    crate::{cli::keypair_source_parser, client::Client, output::OutputFormat},
+    crate::{
+        cli::keypair_source_parser, client::Client, commands::ed25519_programmatic_signer,
+        output::OutputFormat,
+    },
     anyhow::{Context, Result, ensure},
     base64::{Engine, prelude::BASE64_STANDARD},
     clap::Args,
@@ -16,11 +19,9 @@ use {
     solana_clap_v3_utils::input_parsers::signer::SignerSource,
     solana_hash::Hash,
     solana_message::{VersionedMessage, v1},
-    solana_signature::Signature,
     solana_signer::Signer,
-    spl_ed25519_programmatic_signer_interface::instruction,
-    spl_programmatic_signer_core::{
-        message::execution_message as build_execution_message, pda::ProgrammaticSigner,
+    spl_programmatic_signer_interface::{
+        instruction, message::execution_message as build_execution_message, schemes::ed25519,
     },
     std::{collections::BTreeSet, fmt},
 };
@@ -53,11 +54,10 @@ pub(super) struct SignCommand {
 
     /// Address that must approve the submission, such as a co-signing service, without the
     /// message referencing it. Repeat for each signer. It gets a signer slot on the execution
-    /// message, filled at submission by its relay transaction signature or its own signature over
-    /// the execution message. It must be on-curve, and must not be an --authority, the nonce
-    /// authority, the nonce account, the programmatic signer program, any account referenced by
-    /// the message, or an authority whose derived signer is the nonce authority or a signer on
-    /// the message.
+    /// message, filled at submission by its relay transaction signature. It must be on-curve, and
+    /// must not be an --authority, the nonce authority, the nonce account, the programmatic signer
+    /// program, any account referenced by the message, or an authority whose derived signer is the
+    /// nonce authority or a signer on the message.
     #[clap(long, value_name = "ADDRESS")]
     required_relay_signer: Vec<Address>,
 
@@ -95,14 +95,13 @@ pub(super) fn run(command: SignCommand, client: &Client, output: OutputFormat) -
     required_relay_signers.dedup();
     let message_signers =
         &message.account_keys[..usize::from(message.header.num_required_signatures)];
-    let derived_signers = authorities
+    let authority_pdas = authorities
         .iter()
-        .map(|authority| {
-            ProgrammaticSigner::derive_address(
-                &spl_ed25519_programmatic_signer_interface::id(),
-                authority,
-            )
-        })
+        .map(|authority| (*authority, ed25519_programmatic_signer(authority)))
+        .collect::<Vec<_>>();
+    let derived_signers = authority_pdas
+        .iter()
+        .map(|(_, pda)| *pda)
         .collect::<BTreeSet<_>>();
     // Message signers and the nonce authority that aren't promoted PDAs must sign at submission,
     // including authorities that also sign directly. Derived PDAs are promoted by `Execute`.
@@ -129,17 +128,13 @@ pub(super) fn run(command: SignCommand, client: &Client, output: OutputFormat) -
         total_signers.len(),
         v1::MAX_SIGNATURES
     );
-    for authority in &authorities {
+    for (authority, pda) in &authority_pdas {
         ensure!(
             authority.is_on_curve(),
             "Authority {authority} is off-curve and cannot produce Ed25519 signatures"
         );
-        let pda = ProgrammaticSigner::derive_address(
-            &spl_ed25519_programmatic_signer_interface::id(),
-            authority,
-        );
         ensure!(
-            pda == command.nonce_authority || message_signers.contains(&pda),
+            *pda == command.nonce_authority || message_signers.contains(pda),
             "Authority {authority}'s derived signer {pda} is neither the nonce authority nor a \
              signer on the message"
         );
@@ -158,14 +153,11 @@ pub(super) fn run(command: SignCommand, client: &Client, output: OutputFormat) -
         ensure!(
             !message.account_keys.contains(signer)
                 && *signer != command.nonce_account
-                && *signer != spl_ed25519_programmatic_signer_interface::id(),
+                && *signer != spl_programmatic_signer_interface::id(),
             "Required relay signer {signer} is already referenced by the execution message, so \
              adding it as a signer would grant it CPI signer privilege"
         );
-        let pda = ProgrammaticSigner::derive_address(
-            &spl_ed25519_programmatic_signer_interface::id(),
-            signer,
-        );
+        let pda = ed25519_programmatic_signer(signer);
         ensure!(
             pda != command.nonce_authority && !message_signers.contains(&pda),
             "Required relay signer {signer}'s derived signer {pda} is the nonce authority or a \
@@ -194,7 +186,7 @@ pub(super) fn run(command: SignCommand, client: &Client, output: OutputFormat) -
         .copied()
         .collect::<Vec<_>>();
     let execution_message = build_execution_message(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         &command.nonce_account,
         &command.nonce_authority,
         command.nonce_hash,
@@ -208,9 +200,10 @@ pub(super) fn run(command: SignCommand, client: &Client, output: OutputFormat) -
         &forwarded_signers,
         &required_relay_signers,
     )?;
-    let encoded_execution_message = BASE64_STANDARD.encode(execution_message.serialize());
+    let serialized_execution_message = execution_message.serialize();
+    let encoded_execution_message = BASE64_STANDARD.encode(&serialized_execution_message);
     let execution_message_hash =
-        VersionedMessage::hash_raw_message(&execution_message.serialize()).to_string();
+        VersionedMessage::hash_raw_message(&serialized_execution_message).to_string();
     let next_nonce = next_nonce(&command.nonce_account, &execution_message).to_string();
 
     let signers = command
@@ -350,12 +343,15 @@ fn ensure_relay_transaction_fits(
         .iter()
         .enumerate()
         .filter(|(_, address)| authorities.contains(address))
-        .map(|(index, _)| instruction::AuthoritySignature {
+        .map(|(index, _)| {
             // Infallible: `execution_signers` has at most `v1::MAX_SIGNATURES` (12) entries.
-            account_index: instruction::AccountIndex::try_from(index).unwrap(),
-            signature: Signature::default(),
+            instruction::AuthoritySignature::new(
+                instruction::AccountIndex::try_from(index).unwrap(),
+                0,
+                &[0; ed25519::SIGNATURE_LEN],
+            )
         })
-        .collect();
+        .collect::<Vec<_>>();
     let relay_signers = forwarded_signers
         .iter()
         .chain(required_relay_signers)

@@ -1,0 +1,21 @@
+[package]
+name = "spl-programmatic-signer-verifier-interface"
+version = "0.1.0"
+description = "Interface between the SPL Programmatic Signer program and signature verifier programs"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["rlib"]
+
+[lints]
+workspace = true
+
+[dependencies]
+wincode = { workspace = true, features = ["alloc", "derive"] }
+
+[dev-dependencies]
+test-case = { workspace = true }

@@ -2,10 +2,10 @@
 resolver = "2"
 members = [
     "clients/cli",
-    "core",
-    "core/tests/mock",
-    "ed25519/interface",
-    "ed25519/program",
+    "interface",
+    "program",
+    "verifiers/ed25519",
+    "verifiers/interface",
 ]
 
 [workspace.package]
@@ -53,6 +53,7 @@ solana-native-token = "3.0.0"
 solana-nonce = "3.4.0"
 solana-program-error = "3.0.1"
 solana-program-pack = "3.1.0"
+solana-program-runtime = "4.4.1"
 solana-remote-wallet = "4.4.1"
 solana-rent = "4.5.0"
 solana-rpc = { version = "4.4.1", features = ["agave-unstable-api"] }
@@ -80,8 +81,8 @@ tempfile = "3.27.0"
 tokio = "1.54.1"
 wincode = { version = "0.6.3", default-features = false }
 
-spl-ed25519-programmatic-signer-interface = { version = "1.0.0", path = "ed25519/interface" }
-spl-programmatic-signer-core = { version = "1.0.0", path = "core" }
+spl-programmatic-signer-interface = { version = "1.0.0", path = "interface" }
+spl-programmatic-signer-verifier-interface = { version = "0.1.0", path = "verifiers/interface" }
 
 # Use Agave's RocksDB fork
 [patch.crates-io]

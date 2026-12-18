@@ -37,7 +37,7 @@ use {
     solana_stake_interface::state::StakeStateV2,
     solana_transaction::versioned::VersionedTransaction,
     solana_vote_interface::state::VoteStateVersions,
-    spl_programmatic_signer_core::state::Nonce,
+    spl_programmatic_signer_interface::state::Nonce,
     std::{cell::RefCell, io::ErrorKind, path::Path, rc::Rc, str::FromStr},
 };
 
@@ -213,10 +213,10 @@ impl Client {
     pub(crate) async fn nonce_program_account(&self, address: &Address) -> Result<Account> {
         let account = self.account(address, "nonce account").await?;
         ensure!(
-            account.owner == spl_ed25519_programmatic_signer_interface::id(),
+            account.owner == spl_programmatic_signer_interface::id(),
             "account {address} is owned by {}, not the programmatic signer program {}",
             account.owner,
-            spl_ed25519_programmatic_signer_interface::id(),
+            spl_programmatic_signer_interface::id(),
         );
         Ok(account)
     }

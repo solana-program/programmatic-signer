@@ -1,5 +1,6 @@
 use {
     super::parse::{encode_execution_message, undecoded_instructions},
+    crate::commands::ed25519_programmatic_signer,
     anyhow::{Context, Result, ensure},
     indoc::formatdoc,
     solana_address::Address,
@@ -8,7 +9,7 @@ use {
     solana_sha256_hasher::hash,
     solana_signature::Signature,
     solana_signer::Signer,
-    spl_programmatic_signer_core::{pda::ProgrammaticSigner, state::Nonce},
+    spl_programmatic_signer_interface::state::Nonce,
     std::io,
 };
 
@@ -17,13 +18,10 @@ use {
 /// the successor is known offline, and a message signed against it can only execute after this
 /// one.
 pub(crate) fn next_nonce(nonce_account: &Address, execution_message: &v1::Message) -> Hash {
-    Nonce {
-        nonce: execution_message.lifetime_specifier,
-        ..Nonce::default()
-    }
-    .derive_execute_nonce(
-        &spl_ed25519_programmatic_signer_interface::id(),
+    Nonce::derive_execute_nonce(
+        &spl_programmatic_signer_interface::id(),
         nonce_account,
+        &execution_message.lifetime_specifier,
         &hash(&execution_message.serialize()),
     )
 }
@@ -61,10 +59,7 @@ pub(super) fn render_signing_summary(
             .authorities
             .iter()
             .map(|authority| {
-                let pda = ProgrammaticSigner::derive_address(
-                    &spl_ed25519_programmatic_signer_interface::id(),
-                    authority,
-                );
+                let pda = ed25519_programmatic_signer(authority);
                 format!("  {authority} (derived signer: {pda})")
             })
             .collect::<Vec<_>>()
@@ -123,15 +118,7 @@ fn review_section(
     let derived_signers = signers
         .authorities
         .iter()
-        .map(|authority| {
-            (
-                ProgrammaticSigner::derive_address(
-                    &spl_ed25519_programmatic_signer_interface::id(),
-                    authority,
-                ),
-                authority,
-            )
-        })
+        .map(|authority| (ed25519_programmatic_signer(authority), authority))
         .collect::<Vec<_>>();
     let instructions = undecoded
         .iter()

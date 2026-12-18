@@ -3,7 +3,10 @@ use {
     crate::{
         cli::keypair_source_parser,
         client::Client,
-        commands::transaction::{summary::next_nonce, v1_transaction::ComputeBudget},
+        commands::{
+            ed25519_programmatic_signer,
+            transaction::{summary::next_nonce, v1_transaction::ComputeBudget},
+        },
         output::OutputFormat,
     },
     anyhow::{Context, Result, bail, ensure},
@@ -13,12 +16,11 @@ use {
     solana_address::Address,
     solana_clap_v3_utils::input_parsers::signer::SignerSource,
     solana_native_token::{Sol, sol_str_to_lamports},
-    spl_ed25519_programmatic_signer_interface::signing::sign_and_execute,
-    spl_programmatic_signer_core::{
+    spl_programmatic_signer_interface::{
         instruction::{close_nonce, withdraw_nonce},
         message::execution_message as build_execution_message,
-        pda::ProgrammaticSigner,
-        state::Nonce,
+        schemes::ed25519::sign_and_execute,
+        state::{AccountDiscriminator, Nonce},
     },
     std::fmt,
 };
@@ -94,13 +96,13 @@ pub(super) async fn run(
     })?;
     let build_withdraw = |signer: &Address| match command.amount {
         Amount::All => close_nonce(
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
             signer,
             &nonce_account,
             &destination,
         ),
         Amount::Lamports(lamports) => withdraw_nonce(
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
             signer,
             &nonce_account,
             &destination,
@@ -109,6 +111,10 @@ pub(super) async fn run(
     };
 
     let Ok(previous) = Nonce::view(&account.data) else {
+        ensure!(
+            AccountDiscriminator::is_uninitialized(&account.data),
+            "account {nonce_account} is not a valid nonce account"
+        );
         // An uninitialized account, possibly with the wrong size, can only be closed, by its own
         // keypair.
         ensure!(
@@ -153,10 +159,7 @@ pub(super) async fn run(
         );
     }
 
-    let pda = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &authority.address,
-    );
+    let pda = ed25519_programmatic_signer(&authority.address);
     let (signature, nonce) = if previous.authority == authority.address {
         // The authority withdraws directly, which leaves the nonce unchanged.
         authority.ensure_can_sign()?;
@@ -174,7 +177,7 @@ pub(super) async fn run(
         // withdraw via self-CPI.
         let withdraw = build_withdraw(&pda);
         let execution_message = build_execution_message(
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
             &nonce_account,
             &pda,
             previous.nonce,
@@ -212,13 +215,17 @@ pub(super) async fn run(
             });
         }
 
-        let execute = sign_and_execute(&execution_message, &[authority.signer.as_ref()])
-            .with_context(|| {
-                format!(
-                    "failed to sign execution message with {}",
-                    authority.address
-                )
-            })?;
+        let execute = sign_and_execute(
+            &spl_programmatic_signer_interface::id(),
+            &execution_message,
+            &[authority.signer.as_ref()],
+        )
+        .with_context(|| {
+            format!(
+                "failed to sign execution message with {}",
+                authority.address
+            )
+        })?;
         (
             send_transaction(client, &[execute], None, command.compute_budget).await?,
             updated_nonce,

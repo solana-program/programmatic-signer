@@ -34,7 +34,7 @@ import {
     type ResolvedInstructionAccount,
     type ResolvedInstructionAccountMeta,
 } from '@solana/kit/program-client-core';
-import { ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
+import { PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
 
 export const INITIALIZE_NONCE_DISCRIMINATOR = 0;
 
@@ -43,7 +43,7 @@ export function getInitializeNonceDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type InitializeNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountNonceAccount extends string | AccountMeta<string> = string,
     TAccountAuthority extends string | AccountMeta<string> = string,
     TAccountSlotHashes extends string | AccountMeta<string> = 'SysvarS1otHashes111111111111111111111111111',
@@ -98,7 +98,7 @@ export function getInitializeNonceInstruction<
     TAccountNonceAccount extends InstructionAccountInput,
     TAccountAuthority extends InstructionAccountInput,
     TAccountSlotHashes extends InstructionAccountInput,
-    TProgramAddress extends Address = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgramAddress extends Address = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
 >(
     input: InitializeNonceInput<TAccountNonceAccount, TAccountAuthority, TAccountSlotHashes>,
     config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -109,7 +109,7 @@ export function getInitializeNonceInstruction<
     ResolvedInstructionAccountMeta<TAccountSlotHashes, InstructionAccountInputAddress<TAccountSlotHashes>>
 > {
     // Program address.
-    const programAddressInput = config?.programAddress ?? ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
+    const programAddressInput = config?.programAddress ?? PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
     const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
     // Account meta helper.
@@ -146,7 +146,7 @@ export function getInitializeNonceInstruction<
 }
 
 export type ParsedInitializeNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
     programAddress: Address<TProgram>;

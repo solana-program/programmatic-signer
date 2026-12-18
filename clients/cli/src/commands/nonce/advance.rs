@@ -3,7 +3,10 @@ use {
     crate::{
         cli::keypair_source_parser,
         client::Client,
-        commands::transaction::{summary::next_nonce, v1_transaction::ComputeBudget},
+        commands::{
+            ed25519_programmatic_signer,
+            transaction::{summary::next_nonce, v1_transaction::ComputeBudget},
+        },
         output::OutputFormat,
     },
     anyhow::{Context, Result, bail},
@@ -13,11 +16,8 @@ use {
     solana_address::Address,
     solana_clap_v3_utils::input_parsers::signer::SignerSource,
     solana_hash::Hash,
-    spl_ed25519_programmatic_signer_interface::{
-        instruction::AuthoritySignature, signing::sign_and_execute,
-    },
-    spl_programmatic_signer_core::{
-        instruction::execute, message::cancellation_message, pda::ProgrammaticSigner,
+    spl_programmatic_signer_interface::{
+        instruction::execute, message::cancellation_message, schemes::ed25519::sign_and_execute,
     },
     std::fmt,
 };
@@ -53,10 +53,7 @@ pub(super) async fn run(
 
     let nonce_account = command.nonce_account;
     let previous = client.nonce_account(&nonce_account).await?.state;
-    let pda = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &authority_address,
-    );
+    let pda = ed25519_programmatic_signer(&authority_address);
     let salt = command
         .salt
         .unwrap_or_else(|| Hash::new_from_array(rand::random()));
@@ -78,7 +75,7 @@ pub(super) async fn run(
     // message (only `ConsumeNonce`, no payload instructions) so the next nonce commits to the
     // message hash
     let execution_message = cancellation_message(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         &nonce_account,
         &previous.authority,
         previous.nonce,
@@ -103,19 +100,22 @@ pub(super) async fn run(
             });
         }
 
-        let instruction = sign_and_execute(&execution_message, &[authority.signer.as_ref()])
-            .with_context(|| {
-                format!("failed to sign execution message with {authority_address}")
-            })?;
+        let instruction = sign_and_execute(
+            &spl_programmatic_signer_interface::id(),
+            &execution_message,
+            &[authority.signer.as_ref()],
+        )
+        .with_context(|| format!("failed to sign execution message with {authority_address}"))?;
         (instruction, None)
     } else {
         // A plain-key nonce authority signs the outer relay transaction directly instead of
         // passing a detached authority signature
         let relay_signers = (0..execution_message.header.num_required_signatures).collect();
         let instruction = execute(
-            &spl_ed25519_programmatic_signer_interface::id(),
-            Vec::<AuthoritySignature>::new(),
+            &spl_programmatic_signer_interface::id(),
+            Vec::new(),
             relay_signers,
+            &[],
             &execution_message,
         );
         (instruction, Some(authority.signer))

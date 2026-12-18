@@ -247,7 +247,7 @@ pub async fn rejects_invalid_sol_migrations(env: &TestEnv) {
     assert!(
         stderr.contains(&format!(
             "account {nonce_account} is owned by {}, not the System Program",
-            spl_ed25519_programmatic_signer_interface::id()
+            spl_programmatic_signer_interface::id()
         )),
         "{stderr}"
     );

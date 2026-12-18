@@ -10,7 +10,18 @@ use {
     },
     anyhow::Result,
     clap::ArgMatches,
+    solana_address::Address,
+    spl_programmatic_signer_interface::{pda::ProgrammaticSigner, schemes::ed25519},
 };
+
+/// Derives the Ed25519 programmatic signer PDA for `authority` under the default program ID.
+pub(crate) fn ed25519_programmatic_signer(authority: &Address) -> Address {
+    ProgrammaticSigner::derive_address(
+        &spl_programmatic_signer_interface::id(),
+        &ed25519::VERIFIER_ID,
+        authority,
+    )
+}
 
 pub(crate) async fn run(cli: Cli, matches: ArgMatches) -> Result<String> {
     match cli.command {

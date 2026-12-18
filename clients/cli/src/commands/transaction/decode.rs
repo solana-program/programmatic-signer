@@ -3,7 +3,7 @@ use {
     base64::{Engine, prelude::BASE64_STANDARD},
     solana_instruction::{AccountMeta, Instruction},
     solana_message::{VersionedMessage, v1},
-    spl_ed25519_programmatic_signer_interface::instruction::is_allowed_self_instruction,
+    spl_programmatic_signer_interface::instruction::is_allowed_self_instruction,
     std::collections::BTreeSet,
 };
 
@@ -48,7 +48,7 @@ fn validate_payload_message(message: VersionedMessage) -> Result<v1::Message> {
     ensure!(
         !message.instructions.iter().any(|ix| {
             message.account_keys.get(usize::from(ix.program_id_index))
-                == Some(&spl_ed25519_programmatic_signer_interface::id())
+                == Some(&spl_programmatic_signer_interface::id())
                 && !is_allowed_self_instruction(&ix.data)
         }),
         "message invokes a disallowed or invalid instruction on the programmatic signer program \
@@ -101,8 +101,7 @@ mod tests {
         solana_address::Address,
         solana_hash::Hash,
         solana_message::legacy,
-        spl_ed25519_programmatic_signer_interface::instruction::AuthoritySignature,
-        spl_programmatic_signer_core::instruction::{
+        spl_programmatic_signer_interface::instruction::{
             close_nonce, consume_nonce, execute, initialize_nonce, withdraw_nonce,
         },
         test_case::test_case,
@@ -153,28 +152,28 @@ mod tests {
     }
 
     #[test_case(
-        |p, n, _| initialize_nonce(&spl_ed25519_programmatic_signer_interface::id(), n, p),
+        |p, n, _| initialize_nonce(&spl_programmatic_signer_interface::id(), n, p),
         true;
         "allows initialize nonce"
     )]
     #[test_case(
-        |p, n, d| withdraw_nonce(&spl_ed25519_programmatic_signer_interface::id(), p, n, d, 5),
+        |p, n, d| withdraw_nonce(&spl_programmatic_signer_interface::id(), p, n, d, 5),
         true;
         "allows withdraw nonce"
     )]
     #[test_case(
-        |p, n, d| close_nonce(&spl_ed25519_programmatic_signer_interface::id(), p, n, d),
+        |p, n, d| close_nonce(&spl_programmatic_signer_interface::id(), p, n, d),
         true;
         "allows close nonce"
     )]
     #[test_case(
-        |p, n, _| consume_nonce(&spl_ed25519_programmatic_signer_interface::id(), p, n),
+        |p, n, _| consume_nonce(&spl_programmatic_signer_interface::id(), p, n),
         false;
         "rejects consume nonce"
     )]
     #[test_case(
         |_, _, _| Instruction::new_with_bytes(
-            spl_ed25519_programmatic_signer_interface::id(),
+            spl_programmatic_signer_interface::id(),
             &[3],
             vec![],
         ),
@@ -183,7 +182,7 @@ mod tests {
     )]
     #[test_case(
         |_, _, _| Instruction::new_with_bytes(
-            spl_ed25519_programmatic_signer_interface::id(),
+            spl_programmatic_signer_interface::id(),
             &[],
             vec![],
         ),
@@ -195,15 +194,16 @@ mod tests {
             let inner = compile(
                 p,
                 &[consume_nonce(
-                    &spl_ed25519_programmatic_signer_interface::id(),
+                    &spl_programmatic_signer_interface::id(),
                     p,
                     n,
                 )],
             );
             execute(
-                &spl_ed25519_programmatic_signer_interface::id(),
-                Vec::<AuthoritySignature>::new(),
+                &spl_programmatic_signer_interface::id(),
+                Vec::new(),
                 vec![0],
+                &[],
                 &inner,
             )
         },

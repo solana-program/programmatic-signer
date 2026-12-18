@@ -6,7 +6,7 @@ use {
         Encodable, UiInstruction, UiMessage, UiParsedInstruction, UiTransactionEncoding,
         parse_instruction::ParsedInstruction,
     },
-    spl_ed25519_programmatic_signer_interface::instruction::Instruction as ProgramInstruction,
+    spl_programmatic_signer_interface::instruction::Instruction as ProgramInstruction,
 };
 
 /// Encode a v1 message as `jsonParsed`, also decoding nonce instructions for the programmatic
@@ -63,7 +63,7 @@ fn parse_nonce(
     let program_id = message
         .account_keys
         .get(usize::from(instruction.program_id_index))?;
-    if *program_id != spl_ed25519_programmatic_signer_interface::id() {
+    if *program_id != spl_programmatic_signer_interface::id() {
         return None;
     }
     let parsed = match ProgramInstruction::try_from_bytes(&instruction.data).ok()? {
@@ -102,7 +102,7 @@ fn parse_nonce(
         ProgramInstruction::Execute { .. } => return None,
     };
     Some(ParsedInstruction {
-        program: "spl-ed25519-programmatic-signer".into(),
+        program: "spl-programmatic-signer".into(),
         program_id: program_id.to_string(),
         parsed,
         stack_height,

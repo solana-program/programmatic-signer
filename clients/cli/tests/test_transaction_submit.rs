@@ -17,7 +17,7 @@ use {
     solana_signature::Signature,
     solana_signer::Signer,
     solana_system_interface::instruction::transfer,
-    spl_programmatic_signer_core::message::execution_message as core_execution_message,
+    spl_programmatic_signer_interface::message::execution_message,
     std::{collections::BTreeSet, path::PathBuf, process::Output},
     tempfile::TempDir,
     test_case::test_case,
@@ -370,37 +370,13 @@ fn rejects_implicit_local_relay_signer_for_required_relay_signer(
         &env.submit(&encoded, &args),
         &format!(
             "{} is a required relay signer on the execution message and is also a local fee payer \
-             or durable nonce authority. Pass it explicitly with --relay-signer, or approve with \
-             --signature",
+             or durable nonce authority. Pass it explicitly with --relay-signer",
             required.pubkey()
         ),
     );
 
-    // Approving via `--signature` or opting in via `--relay-signer <address>` succeeds.
+    // Opting in via `--relay-signer <address>` succeeds.
     if !durable_nonce_authority && !sign_only {
-        let required_sig = signature_entry(required, &message);
-        let output = env.submit(
-            &encoded,
-            &[
-                "--output",
-                "json",
-                "--signature",
-                &authority_entry,
-                "--signature",
-                &required_sig,
-                "--blockhash",
-                &blockhash,
-                "--sign-only",
-            ],
-        );
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let data = serde_json::from_slice::<CliSignOnlyData>(&output.stdout).unwrap();
-        assert!(data.absent.is_empty());
-
         let required_address = required.pubkey().to_string();
         let output = env.submit(
             &encoded,
@@ -566,11 +542,8 @@ fn rejects_missing_consume_nonce_instruction(empty: bool) {
 )]
 fn rejects_consume_nonce_with_invalid_accounts(accounts: Vec<AccountMeta>, expected: &str) {
     let env = SubmitTestEnv::new();
-    let instruction = Instruction::new_with_bytes(
-        spl_ed25519_programmatic_signer_interface::id(),
-        &[4],
-        accounts,
-    );
+    let instruction =
+        Instruction::new_with_bytes(spl_programmatic_signer_interface::id(), &[4], accounts);
     let message = VersionedMessage::V1(
         v1::Message::try_compile_with_config(
             &env.authority.pubkey(),
@@ -590,13 +563,13 @@ fn rejects_disallowed_self_instruction_in_payload(discriminator: u8) {
     let authority = env.authority.pubkey();
     let signer = programmatic_signer(&authority);
     let self_ix = Instruction::new_with_bytes(
-        spl_ed25519_programmatic_signer_interface::id(),
+        spl_programmatic_signer_interface::id(),
         &[discriminator],
         vec![],
     );
     let message = VersionedMessage::V1(
-        core_execution_message(
-            &spl_ed25519_programmatic_signer_interface::id(),
+        execution_message(
+            &spl_programmatic_signer_interface::id(),
             &env.nonce_account,
             &signer,
             Hash::new_unique(),
@@ -705,8 +678,8 @@ fn rejects_signer_arg_for_non_authority() {
             &env.keypair_file(&env.ordinary),
         ]),
         &format!(
-            "{} is not a PDA authority or required relay signer on the execution message. Pass it \
-             with --relay-signer",
+            "{} is not a PDA authority on the execution message, so its signature can't be bound \
+             to a verifier. Pass it with --relay-signer or --relay-signature",
             env.ordinary.pubkey()
         ),
     );
@@ -963,8 +936,8 @@ fn forwarded_signer_with_non_signer_derived_signer_is_not_an_authority() {
 }
 
 /// A signer on the execution message not referenced by any instruction, added with
-/// `transaction sign --required-relay-signer`, approves by signing either the relay transaction or
-/// the execution message.
+/// `transaction sign --required-relay-signer`, approves by signing the relay transaction. A
+/// signature over the execution message can't approve, since nothing binds it to a verifier.
 #[test_case(None; "relay signer")]
 #[test_case(Some("--signature"); "execution message signature")]
 #[test_case(Some("--sign-only"); "absent in sign only run")]
@@ -1003,7 +976,15 @@ fn required_relay_signer_must_approve(approval: Option<&str>) {
     }
     let output = env.submit(&encode(&message), &args);
     match approval {
-        None | Some("--signature") => env.assert_passes_offline_checks(&output),
+        None => env.assert_passes_offline_checks(&output),
+        Some("--signature") => assert_failure(
+            &output,
+            &format!(
+                "{} is not a PDA authority on the execution message, so its signature can't be \
+                 bound to a verifier",
+                required_relay_signer.pubkey()
+            ),
+        ),
         Some("--sign-only") => {
             assert!(
                 output.status.success(),
@@ -1016,8 +997,7 @@ fn required_relay_signer_must_approve(approval: Option<&str>) {
         _ => assert_failure(
             &output,
             &format!(
-                "{} is a required relay signer and must sign the relay transaction or the \
-                 execution message",
+                "{} is a required relay signer and must sign the relay transaction",
                 required_relay_signer.pubkey()
             ),
         ),
@@ -1580,64 +1560,6 @@ fn rejects_relay_signature_for_local_signer() {
         &format!(
             "{} has both a local signer and a --relay-signature",
             env.ordinary.pubkey()
-        ),
-    );
-}
-
-#[test]
-fn rejects_relay_signer_when_required_relay_signer_already_signed() {
-    let env = SubmitTestEnv::new();
-    let authority = env.authority.pubkey();
-    let signer = programmatic_signer(&authority);
-    let required = Keypair::new();
-    let execution_message = v1::Message::try_compile_with_config(
-        &signer,
-        &[transfer(&signer, &Address::new_unique(), 1)],
-        Hash::new_unique(),
-        v1::TransactionConfig::empty(),
-    )
-    .unwrap();
-    let message = build_execution_message_with_relay_signers(
-        &execution_message,
-        &env.nonce_account,
-        &signer,
-        &[authority],
-        &[required.pubkey()],
-    );
-    assert_failure(
-        &env.submit(
-            &encode(&message),
-            &[
-                "--signature",
-                &signature_entry(&env.authority, &message),
-                "--signature",
-                &signature_entry(&required, &message),
-                "--relay-signer",
-                &env.keypair_file(&required),
-            ],
-        ),
-        &format!(
-            "{} already approved the execution message via --signature. Omit --relay-signer",
-            required.pubkey()
-        ),
-    );
-    assert_failure(
-        &env.submit(
-            &encode(&message),
-            &[
-                "--signature",
-                &signature_entry(&env.authority, &message),
-                "--signature",
-                &signature_entry(&required, &message),
-                "--blockhash",
-                &Hash::new_unique().to_string(),
-                "--relay-signature",
-                &format!("{}={}", required.pubkey(), Signature::from([1; 64])),
-            ],
-        ),
-        &format!(
-            "{} already approved the execution message via --signature. Omit --relay-signature",
-            required.pubkey()
         ),
     );
 }

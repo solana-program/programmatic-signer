@@ -95,8 +95,9 @@ use {
             submits_with_fee_payer_as_forwarded_signer, submits_with_forwarded_authority,
             submits_with_forwarded_ordinary_signer, submits_with_loaded_accounts_data_size_limit,
             submits_with_offline_durable_nonce_authority, submits_with_offline_relay_signatures,
-            submits_with_plain_key_nonce_authority, submits_with_priority_fee,
-            submits_with_required_relay_signer, suggests_nonce_advance_after_failed_submission,
+            submits_with_offline_required_relay_signer, submits_with_plain_key_nonce_authority,
+            submits_with_priority_fee, submits_with_required_relay_signer,
+            suggests_nonce_advance_after_failed_submission,
         },
     },
     libtest_mimic::{Arguments, Trial},
@@ -239,6 +240,11 @@ fn main() -> ExitCode {
         async_trial!(submits_with_blockhash, env, runtime_handle),
         async_trial!(submits_with_durable_nonce, env, runtime_handle),
         async_trial!(submits_with_offline_relay_signatures, env, runtime_handle),
+        async_trial!(
+            submits_with_offline_required_relay_signer,
+            env,
+            runtime_handle
+        ),
         async_trial!(submits_with_priority_fee, env, runtime_handle),
         async_trial!(submits_with_compute_unit_limit, env, runtime_handle),
         async_trial!(

@@ -1,0 +1,58 @@
+[package]
+name = "spl-programmatic-signer-interface"
+version = "1.0.0"
+description = "Interface for the SPL Programmatic Signer program"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+client = [
+    "dep:solana-instruction",
+    "dep:solana-sdk-ids",
+    "dep:solana-signer",
+]
+codama = ["dep:codama-macros"]
+
+[package.metadata.release]
+pre-release-hook = ["sh", "-c", '[ "$DRY_RUN" = true ] || make -C "$WORKSPACE_ROOT" generate-idl-workspace']
+
+[package.metadata.solana]
+program-id = "PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ"
+
+[lints]
+workspace = true
+
+[dependencies]
+codama-macros = { workspace = true, optional = true }
+solana-address = { workspace = true, features = ["curve25519", "decode", "wincode"] }
+solana-hash = { workspace = true, features = ["copy", "wincode"] }
+solana-instruction = { workspace = true, features = ["wincode"], optional = true }
+solana-message = { workspace = true, features = ["wincode"] }
+solana-program-error = { workspace = true }
+solana-sdk-ids = { workspace = true, optional = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+solana-signer = { workspace = true, optional = true }
+solana-zero-copy = { workspace = true, features = ["wincode"] }
+spl-programmatic-signer-verifier-interface = { workspace = true }
+wincode = { workspace = true, features = ["alloc", "derive"] }
+
+[dev-dependencies]
+solana-address = { workspace = true, features = ["atomic"] }
+solana-hash = { workspace = true, features = ["decode"] }
+solana-keypair = { workspace = true }
+solana-system-interface = { workspace = true, features = ["wincode"] }
+test-case = { workspace = true }
+
+[[test]]
+name = "test_message"
+required-features = ["client"]
+
+[[test]]
+name = "test_signing"
+required-features = ["client"]

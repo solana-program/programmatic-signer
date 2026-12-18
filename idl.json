@@ -4,17 +4,31 @@
   "version": "1.9.2",
   "program": {
     "kind": "programNode",
-    "name": "ed25519ProgrammaticSigner",
-    "publicKey": "Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm",
+    "name": "programmaticSigner",
+    "publicKey": "PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ",
     "version": "1.0.0",
     "accounts": [
       {
         "kind": "accountNode",
         "name": "nonce",
-        "size": 72,
+        "size": 73,
         "data": {
           "kind": "structTypeNode",
           "fields": [
+            {
+              "kind": "structFieldTypeNode",
+              "name": "discriminator",
+              "defaultValueStrategy": "omitted",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u8",
+                "endian": "le"
+              },
+              "defaultValue": {
+                "kind": "numberValueNode",
+                "number": 1
+              }
+            },
             {
               "kind": "structFieldTypeNode",
               "name": "nonce",
@@ -42,8 +56,13 @@
         },
         "discriminators": [
           {
+            "kind": "fieldDiscriminatorNode",
+            "name": "discriminator",
+            "offset": 0
+          },
+          {
             "kind": "sizeDiscriminatorNode",
-            "size": 72
+            "size": 73
           }
         ]
       }
@@ -373,6 +392,29 @@
           },
           {
             "kind": "instructionArgumentNode",
+            "name": "numVerifiers",
+            "type": {
+              "kind": "numberTypeNode",
+              "format": "u8",
+              "endian": "le"
+            },
+            "defaultValue": {
+              "kind": "resolverValueNode",
+              "name": "resolveNumVerifiers",
+              "dependsOn": [
+                {
+                  "kind": "argumentValueNode",
+                  "name": "verifiers"
+                }
+              ]
+            },
+            "display": {
+              "kind": "structFieldDisplayNode",
+              "label": "Verifier programs"
+            }
+          },
+          {
+            "kind": "instructionArgumentNode",
             "name": "header",
             "type": {
               "kind": "structTypeNode",
@@ -507,6 +549,22 @@
                 "kind": "remainderCountNode"
               }
             }
+          },
+          {
+            "kind": "instructionArgumentNode",
+            "name": "verifiers",
+            "docs": [
+              "Verifier program addresses, appended read-only after the message accounts. Each authority signature's `verifierIndex` indexes this list."
+            ],
+            "type": {
+              "kind": "arrayTypeNode",
+              "item": {
+                "kind": "publicKeyTypeNode"
+              },
+              "count": {
+                "kind": "remainderCountNode"
+              }
+            }
           }
         ],
         "remainingAccounts": [
@@ -521,7 +579,7 @@
               "kind": "resolverValueNode",
               "name": "resolveExecutionMessageAccounts",
               "docs": [
-                "Preserves each signed message account's writable role and marks listed relay signers as transaction signers."
+                "Builds outer Execute accounts in signed v1 message order, dropping write locks on unused accounts and marking listed relay signers as transaction signers."
               ],
               "dependsOn": [
                 {
@@ -545,6 +603,23 @@
             "display": {
               "kind": "instructionAccountDisplayNode",
               "label": "Execution message accounts"
+            }
+          },
+          {
+            "kind": "instructionRemainingAccountsNode",
+            "isOptional": false,
+            "isSigner": false,
+            "isWritable": false,
+            "docs": [
+              "Verifier programs that check authority signatures, after the message accounts."
+            ],
+            "value": {
+              "kind": "argumentValueNode",
+              "name": "verifiers"
+            },
+            "display": {
+              "kind": "instructionAccountDisplayNode",
+              "label": "Verifier programs"
             }
           }
         ],
@@ -641,12 +716,25 @@
             },
             {
               "kind": "structFieldTypeNode",
+              "name": "verifierIndex",
+              "type": {
+                "kind": "numberTypeNode",
+                "format": "u8",
+                "endian": "le"
+              }
+            },
+            {
+              "kind": "structFieldTypeNode",
               "name": "signature",
               "type": {
-                "kind": "fixedSizeTypeNode",
-                "size": 64,
+                "kind": "sizePrefixTypeNode",
                 "type": {
                   "kind": "bytesTypeNode"
+                },
+                "prefix": {
+                  "kind": "numberTypeNode",
+                  "format": "u16",
+                  "endian": "le"
                 }
               }
             }
@@ -668,6 +756,13 @@
             "value": {
               "kind": "stringValueNode",
               "string": "programmatic-signer"
+            }
+          },
+          {
+            "kind": "variablePdaSeedNode",
+            "name": "verifier",
+            "type": {
+              "kind": "publicKeyTypeNode"
             }
           },
           {
@@ -737,9 +832,9 @@
       },
       {
         "kind": "errorNode",
-        "name": "invalidSignature",
+        "name": "missingProgrammaticSigner",
         "code": 9,
-        "message": "An authority signature failed verification"
+        "message": "An authority signature does not authorize a programmatic signer in the execution message"
       }
     ]
   }

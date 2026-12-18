@@ -8,7 +8,7 @@ use {
     solana_rpc_client::nonblocking::rpc_client::RpcClient,
     solana_signer::Signer,
     solana_test_validator::{TestValidator, TestValidatorGenesis, UpgradeableProgramInfo},
-    spl_programmatic_signer_core::state::Nonce,
+    spl_programmatic_signer_interface::state::Nonce,
     std::{
         io::Write,
         process::{Command, Output, Stdio},
@@ -35,8 +35,12 @@ pub async fn setup_test_env() -> TestEnv {
         ..JsonRpcConfig::default_for_test()
     });
     genesis.add_program(
-        "spl_ed25519_programmatic_signer_program",
-        spl_ed25519_programmatic_signer_interface::id(),
+        "spl_programmatic_signer_program",
+        spl_programmatic_signer_interface::id(),
+    );
+    genesis.add_program(
+        "spl_programmatic_signer_ed25519_verifier",
+        spl_programmatic_signer_interface::schemes::ed25519::VERIFIER_ID,
     );
     genesis.add_upgradeable_programs_with_path(&[UpgradeableProgramInfo {
         program_id: lighthouse::id(),

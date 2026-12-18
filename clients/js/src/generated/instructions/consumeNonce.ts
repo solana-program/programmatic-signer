@@ -36,7 +36,7 @@ import {
     type ResolvedInstructionAccount,
     type ResolvedInstructionAccountMeta,
 } from '@solana/kit/program-client-core';
-import { ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
+import { PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
 
 export const CONSUME_NONCE_DISCRIMINATOR = 4;
 
@@ -45,7 +45,7 @@ export function getConsumeNonceDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type ConsumeNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountAuthority extends string | AccountMeta<string> = string,
     TAccountNonceAccount extends string | AccountMeta<string> = string,
     TRemainingAccounts extends readonly AccountMeta<string>[] = [],
@@ -96,7 +96,7 @@ export type ConsumeNonceInput<
 export function getConsumeNonceInstruction<
     TAccountAuthority extends InstructionSignerInput,
     TAccountNonceAccount extends InstructionAccountInput,
-    TProgramAddress extends Address = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgramAddress extends Address = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
 >(
     input: ConsumeNonceInput<TAccountAuthority, TAccountNonceAccount>,
     config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -106,7 +106,7 @@ export function getConsumeNonceInstruction<
     ResolvedInstructionAccountMeta<TAccountNonceAccount, InstructionAccountInputAddress<TAccountNonceAccount>>
 > {
     // Program address.
-    const programAddressInput = config?.programAddress ?? ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
+    const programAddressInput = config?.programAddress ?? PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
     const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
     // Account meta helper.
@@ -134,7 +134,7 @@ export function getConsumeNonceInstruction<
 }
 
 export type ParsedConsumeNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
     programAddress: Address<TProgram>;

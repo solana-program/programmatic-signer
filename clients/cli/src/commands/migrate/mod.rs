@@ -8,6 +8,7 @@ pub(crate) mod token_account;
 pub(crate) mod vote;
 
 use {
+    super::ed25519_programmatic_signer,
     crate::{client::Client, output::OutputFormat},
     anyhow::{Context, Result, ensure},
     clap::{Args, Subcommand},
@@ -16,7 +17,6 @@ use {
     solana_hash::Hash,
     solana_instruction::Instruction,
     solana_message::v1,
-    spl_programmatic_signer_core::pda::ProgrammaticSigner,
     std::{collections::BTreeMap, fmt},
 };
 
@@ -87,10 +87,7 @@ fn new_owner_programmatic_signer(new_authority_signing_pubkey: &Address) -> Resu
         "new authority signing pubkey {new_authority_signing_pubkey} is not an on-curve address. \
          Pass the signing pubkey, not its programmatic signer"
     );
-    Ok(ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        new_authority_signing_pubkey,
-    ))
+    Ok(ed25519_programmatic_signer(new_authority_signing_pubkey))
 }
 
 /// The new authority's signing pubkey when none is given: the current authority, which then moves
@@ -182,10 +179,7 @@ impl RequiredSigners {
                     signer_pubkey: known_signer_pubkeys
                         .iter()
                         .find(|signer_pubkey| {
-                            ProgrammaticSigner::derive_address(
-                                &spl_ed25519_programmatic_signer_interface::id(),
-                                signer_pubkey,
-                            ) == *programmatic_signer
+                            ed25519_programmatic_signer(signer_pubkey) == *programmatic_signer
                         })
                         .map(ToString::to_string),
                 })

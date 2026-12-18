@@ -18,7 +18,7 @@ use {
     solana_transaction::Transaction,
     solana_transaction_status::UiTransactionEncoding,
     spl_programmatic_signer_cli::NonceCreateOutput,
-    spl_programmatic_signer_core::state::Nonce,
+    spl_programmatic_signer_interface::state::Nonce,
     std::{
         collections::{BTreeMap, BTreeSet},
         process::Output,
@@ -444,8 +444,8 @@ pub async fn submits_with_forwarded_ordinary_signer(env: &TestEnv) {
     test.assert_received(env, 2).await;
 }
 
-/// A required relay signer approves each submission, first by signing the relay transaction, then
-/// by signing the execution message. A dry run does not need it.
+/// A required relay signer approves by signing the relay transaction, not the execution message. A
+/// dry run does not need it.
 pub async fn submits_with_required_relay_signer(env: &TestEnv) {
     let authority = Keypair::new();
     let signer = programmatic_signer(&authority.pubkey());
@@ -490,7 +490,7 @@ pub async fn submits_with_required_relay_signer(env: &TestEnv) {
         &submit(env, &message, &["--signature", &authority_entry], ""),
         &format!(
             "{required_relay_signer_address} is a required relay signer and must sign the relay \
-             transaction or the execution message"
+             transaction"
         ),
     );
     // A dry run does not need the required relay signer.
@@ -529,9 +529,10 @@ pub async fn submits_with_required_relay_signer(env: &TestEnv) {
     );
     test.assert_received(env, 1).await;
 
+    // A signature over the execution message can't approve, since nothing binds it to a verifier
     let (_, message, authority_entry) =
         sign_with_required_relay_signer(first["next_nonce"].as_str().unwrap());
-    assert_submitted(
+    assert_failure(
         &submit(
             env,
             &message,
@@ -543,9 +544,12 @@ pub async fn submits_with_required_relay_signer(env: &TestEnv) {
             ],
             "",
         ),
-        None,
+        &format!(
+            "{required_relay_signer_address} is not a PDA authority on the execution message, so \
+             its signature can't be bound to a verifier"
+        ),
     );
-    test.assert_received(env, 2).await;
+    test.assert_received(env, 1).await;
 }
 
 pub async fn submits_with_plain_key_nonce_authority(env: &TestEnv) {
@@ -1310,6 +1314,108 @@ pub async fn submits_with_offline_relay_signatures(env: &TestEnv) {
             .await
             .to_string(),
         value
+    );
+}
+
+/// A required relay signer approves offline by signing the durable-nonce relay transaction in a
+/// --sign-only run, alongside the fee payer, and a final run submits their signatures.
+pub async fn submits_with_offline_required_relay_signer(env: &TestEnv) {
+    let authority = Keypair::new();
+    let signer = programmatic_signer(&authority.pubkey());
+    let required_relay_signer = Keypair::new();
+    let required_relay_signer_address = required_relay_signer.pubkey().to_string();
+    let fee_payer = Keypair::new();
+    fund(env, &[signer, fee_payer.pubkey()]).await;
+    let test = SubmitTest::new(env, &signer).await;
+    // The durable nonce authority defaults to the fee payer.
+    let durable_nonce = create_durable_nonce(env, &fee_payer.pubkey()).await;
+    let value = durable_nonce_value(env, &durable_nonce).await;
+    let authority_file = keypair_file(&authority);
+    let signed = run_sign(
+        env,
+        &test,
+        &test.execution_message(&[signer]),
+        &signer,
+        &test.nonce.to_string(),
+        &authority.pubkey(),
+        &[
+            "--required-relay-signer",
+            &required_relay_signer_address,
+            "--signer",
+            authority_file.path().to_str().unwrap(),
+            "--yes",
+        ],
+    );
+    let message = read_message(signed["execution_message"].as_str().unwrap());
+    let authority_entry = format!(
+        "{}={}",
+        signed["signatures"][0]["address"].as_str().unwrap(),
+        signed["signatures"][0]["signature"].as_str().unwrap()
+    );
+    let durable_nonce = durable_nonce.to_string();
+    let value = value.to_string();
+    let fee_payer_address = fee_payer.pubkey().to_string();
+    let fee_payer_file = keypair_file(&fee_payer);
+    let required_relay_signer_file = keypair_file(&required_relay_signer);
+    let common = [
+        "--signature",
+        &authority_entry,
+        "--durable-nonce",
+        &durable_nonce,
+        "--blockhash",
+        &value,
+        "--with-compute-unit-limit",
+        "300000",
+        "--with-priority-fee",
+        "450",
+    ];
+    let sign_only = |extra: &[&str]| {
+        let mut args = vec!["--output", "json", "--sign-only"];
+        args.extend_from_slice(&common);
+        args.extend_from_slice(extra);
+        let output = submit(env, &message, &args, "");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let [entry] = serde_json::from_slice::<CliSignOnlyData>(&output.stdout)
+            .unwrap()
+            .signers
+            .try_into()
+            .unwrap();
+        entry
+    };
+    let fee_payer_entry = sign_only(&["--fee-payer", fee_payer_file.path().to_str().unwrap()]);
+    let required_relay_signer_entry = sign_only(&[
+        "--fee-payer",
+        &fee_payer_address,
+        "--relay-signer",
+        required_relay_signer_file.path().to_str().unwrap(),
+        "--yes",
+    ]);
+    test.assert_received(env, 0).await;
+
+    let mut args = common.to_vec();
+    args.extend_from_slice(&[
+        "--fee-payer",
+        &fee_payer_address,
+        "--relay-signature",
+        &fee_payer_entry,
+        "--relay-signature",
+        &required_relay_signer_entry,
+    ]);
+    let output = submit(env, &message, &args, "");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    test.assert_received(env, 1).await;
+    let landed = landed_relay_transaction(env, &output).await;
+    assert!(
+        landed.message.account_keys[..usize::from(landed.message.header.num_required_signatures)]
+            .contains(&required_relay_signer.pubkey())
     );
 }
 

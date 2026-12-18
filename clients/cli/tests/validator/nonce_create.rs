@@ -1,6 +1,9 @@
 use {
     crate::{
-        common::helpers::{TestEnv, run_psigner},
+        common::{
+            execute::programmatic_signer,
+            helpers::{TestEnv, run_psigner},
+        },
         test_transaction_submit::{assert_fee, landed_transaction},
     },
     solana_keypair::{Keypair, write_keypair_file},
@@ -50,16 +53,13 @@ pub async fn creates_and_shows_nonce_account(env: &TestEnv) {
     assert_eq!(show.lamports, create.lamports);
     assert_eq!(
         show.owner,
-        spl_ed25519_programmatic_signer_interface::id().to_string()
+        spl_programmatic_signer_interface::id().to_string()
     );
 }
 
 pub async fn creates_nonce_account_with_generated_keypair(env: &TestEnv) {
     let authority = Keypair::new().pubkey();
-    let programmatic_signer = spl_programmatic_signer_core::pda::ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &authority,
-    );
+    let programmatic_signer = programmatic_signer(&authority);
     for (authority_arg, expected_authority) in [
         ("--nonce-authority", authority),
         ("--cold-authority", programmatic_signer),
@@ -97,7 +97,7 @@ pub async fn creates_nonce_account_with_generated_keypair(env: &TestEnv) {
         assert_eq!(show.lamports, create.lamports);
         assert_eq!(
             show.owner,
-            spl_ed25519_programmatic_signer_interface::id().to_string()
+            spl_programmatic_signer_interface::id().to_string()
         );
     }
 }
@@ -122,10 +122,7 @@ pub async fn creates_nonce_account_with_cold_authority(env: &TestEnv) {
     ]);
     let create: NonceCreateOutput = serde_json::from_slice(&create.stdout).unwrap();
 
-    let programmatic_signer = spl_programmatic_signer_core::pda::ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &cold_authority,
-    );
+    let programmatic_signer = programmatic_signer(&cold_authority);
     assert_eq!(create.nonce_account, nonce_keypair.pubkey().to_string());
     assert_eq!(create.authority, programmatic_signer.to_string());
     assert_eq!(create.lamports, env.nonce_rent_lamports);

@@ -7,6 +7,7 @@
  */
 
 import {
+    AccountRole,
     addDecoderSizePrefix,
     addEncoderSizePrefix,
     combineCodec,
@@ -34,8 +35,9 @@ import {
     type InstructionWithData,
     type ReadonlyUint8Array,
 } from '@solana/kit';
-import { resolveExecutionMessageAccounts } from '../../hooked';
-import { ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
+import { getAddressFromResolvedInstructionAccount } from '@solana/kit/program-client-core';
+import { resolveExecutionMessageAccounts, resolveNumVerifiers } from '../../hooked';
+import { PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
 import {
     getAuthoritySignatureDecoder,
     getAuthoritySignatureEncoder,
@@ -50,7 +52,7 @@ export function getExecuteDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type ExecuteInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TRemainingAccounts extends readonly AccountMeta<string>[] = [],
 > = Instruction<TProgram> & InstructionWithData<ReadonlyUint8Array> & InstructionWithAccounts<TRemainingAccounts>;
 
@@ -58,6 +60,7 @@ export type ExecuteInstructionData = {
     discriminator: number;
     signatures: Array<AuthoritySignature>;
     relaySigners: Array<number>;
+    numVerifiers: number;
     header: { numRequiredSignatures: number; numReadonlySignedAccounts: number; numReadonlyUnsignedAccounts: number };
     expectedNonce: Address;
     instructions: Array<{ programIdIndex: number; accounts: Array<number>; data: ReadonlyUint8Array }>;
@@ -66,6 +69,7 @@ export type ExecuteInstructionData = {
 export type ExecuteInstructionDataArgs = {
     signatures: Array<AuthoritySignatureArgs>;
     relaySigners: Array<number>;
+    numVerifiers: number;
     header: { numRequiredSignatures: number; numReadonlySignedAccounts: number; numReadonlyUnsignedAccounts: number };
     expectedNonce: Address | HasAddress;
     instructions: Array<{ programIdIndex: number; accounts: Array<number>; data: ReadonlyUint8Array }>;
@@ -77,6 +81,7 @@ export function getExecuteInstructionDataEncoder(): Encoder<ExecuteInstructionDa
             ['discriminator', getU8Encoder()],
             ['signatures', getArrayEncoder(getAuthoritySignatureEncoder(), { size: getU8Encoder() })],
             ['relaySigners', getArrayEncoder(getU8Encoder(), { size: getU8Encoder() })],
+            ['numVerifiers', getU8Encoder()],
             [
                 'header',
                 getStructEncoder([
@@ -107,6 +112,7 @@ export function getExecuteInstructionDataDecoder(): Decoder<ExecuteInstructionDa
         ['discriminator', getU8Decoder()],
         ['signatures', getArrayDecoder(getAuthoritySignatureDecoder(), { size: getU8Decoder() })],
         ['relaySigners', getArrayDecoder(getU8Decoder(), { size: getU8Decoder() })],
+        ['numVerifiers', getU8Decoder()],
         [
             'header',
             getStructDecoder([
@@ -137,25 +143,27 @@ export function getExecuteInstructionDataCodec(): Codec<ExecuteInstructionDataAr
 export type ExecuteInstructionExtraArgs = {
     /** One address for each key in the signed v1 message's account-key list, in message header order. */
     accountKeys: Array<Address | HasAddress>;
+    /** Verifier program addresses, appended read-only after the message accounts. Each authority signature's `verifierIndex` indexes this list. */
+    verifiers: Array<Address | HasAddress>;
 };
 
 export type ExecuteInput = {
     signatures: ExecuteInstructionDataArgs['signatures'];
     relaySigners: ExecuteInstructionDataArgs['relaySigners'];
+    numVerifiers?: ExecuteInstructionDataArgs['numVerifiers'];
     header: ExecuteInstructionDataArgs['header'];
     expectedNonce: ExecuteInstructionDataArgs['expectedNonce'];
     instructions: ExecuteInstructionDataArgs['instructions'];
     accountKeys: ExecuteInstructionExtraArgs['accountKeys'];
+    verifiers: ExecuteInstructionExtraArgs['verifiers'];
 };
 
-export function getExecuteInstruction<
-    TProgramAddress extends Address = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
->(
+export function getExecuteInstruction<TProgramAddress extends Address = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS>(
     input: ExecuteInput,
     config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
 ): ExecuteInstruction<TProgramAddress> {
     // Program address.
-    const programAddressInput = config?.programAddress ?? ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
+    const programAddressInput = config?.programAddress ?? PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
     const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
     // Original args.
@@ -164,8 +172,19 @@ export function getExecuteInstruction<
     // Resolver scope.
     const resolverScope = { programAddress, args };
 
+    // Resolve default values.
+    if (!args.numVerifiers) {
+        args.numVerifiers = resolveNumVerifiers(resolverScope);
+    }
+
     // Remaining accounts.
-    const remainingAccounts: AccountMeta[] = resolveExecutionMessageAccounts(resolverScope);
+    const remainingAccounts: AccountMeta[] = [
+        ...resolveExecutionMessageAccounts(resolverScope),
+        ...args.verifiers.map(value => ({
+            address: getAddressFromResolvedInstructionAccount('verifiers', value),
+            role: AccountRole.READONLY,
+        })),
+    ];
 
     return Object.freeze({
         accounts: remainingAccounts,
@@ -174,7 +193,7 @@ export function getExecuteInstruction<
     } as ExecuteInstruction<TProgramAddress>);
 }
 
-export type ParsedExecuteInstruction<TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS> = {
+export type ParsedExecuteInstruction<TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS> = {
     programAddress: Address<TProgram>;
     data: ExecuteInstructionData;
 };

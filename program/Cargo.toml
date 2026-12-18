@@ -1,0 +1,42 @@
+[package]
+name = "spl-programmatic-signer-program"
+version = "0.1.0"
+description = "SPL Programmatic Signer program supporting multiple signature schemes"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["cdylib"]
+
+[package.metadata.solana]
+program-id = "PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ"
+
+[lints]
+workspace = true
+
+[dependencies]
+pinocchio = { workspace = true, features = ["alloc", "cpi"] }
+solana-hash = { workspace = true, features = ["copy"] }
+solana-message = { workspace = true, features = ["wincode"] }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+spl-programmatic-signer-interface = { workspace = true }
+spl-programmatic-signer-verifier-interface = { workspace = true }
+
+[dev-dependencies]
+mollusk-svm = { workspace = true }
+solana-account = { workspace = true }
+solana-address = { workspace = true, features = ["atomic"] }
+solana-instruction = { workspace = true }
+solana-instruction-error = { workspace = true }
+solana-keypair = { workspace = true }
+solana-program-error = { workspace = true }
+solana-program-runtime = { workspace = true, features = ["agave-unstable-api"] }
+solana-rent = { workspace = true }
+solana-signer = { workspace = true }
+solana-system-interface = { workspace = true, features = ["wincode"] }
+spl-programmatic-signer-interface = { workspace = true, features = ["client"] }
+test-case = { workspace = true }
+wincode = { workspace = true }

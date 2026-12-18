@@ -1809,16 +1809,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
-name = "core-mock-program"
-version = "0.1.0"
-dependencies = [
- "pinocchio",
- "solana-hash",
- "solana-sha256-hasher",
- "spl-programmatic-signer-core",
-]
-
-[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10180,42 +10170,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "spl-ed25519-programmatic-signer-interface"
-version = "1.0.0"
-dependencies = [
- "codama-macros",
- "solana-address 2.9.0",
- "solana-hash",
- "solana-instruction 4.0.0",
- "solana-keypair",
- "solana-message",
- "solana-signature",
- "solana-signer",
- "spl-programmatic-signer-core",
-]
-
-[[package]]
-name = "spl-ed25519-programmatic-signer-program"
-version = "0.1.0"
-dependencies = [
- "brine-ed25519",
- "mollusk-svm",
- "pinocchio",
- "solana-account",
- "solana-address 2.9.0",
- "solana-instruction 4.0.0",
- "solana-keypair",
- "solana-message",
- "solana-program-error",
- "solana-rent",
- "solana-signature",
- "solana-signer",
- "solana-system-interface",
- "spl-ed25519-programmatic-signer-interface",
- "spl-programmatic-signer-core",
-]
-
-[[package]]
 name = "spl-generic-token"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10280,9 +10234,8 @@ dependencies = [
  "solana-transaction-status",
  "solana-vote-interface",
  "spl-associated-token-account-interface",
- "spl-ed25519-programmatic-signer-interface",
  "spl-memo-interface",
- "spl-programmatic-signer-core",
+ "spl-programmatic-signer-interface",
  "spl-token-2022-interface",
  "spl-token-group-interface",
  "spl-token-interface",
@@ -10294,10 +10247,47 @@ dependencies = [
 ]
 
 [[package]]
-name = "spl-programmatic-signer-core"
+name = "spl-programmatic-signer-ed25519-verifier"
+version = "0.1.0"
+dependencies = [
+ "brine-ed25519",
+ "mollusk-svm",
+ "pinocchio",
+ "solana-account",
+ "solana-address 2.9.0",
+ "solana-instruction 4.0.0",
+ "solana-keypair",
+ "solana-program-error",
+ "solana-signer",
+ "spl-programmatic-signer-verifier-interface",
+ "test-case",
+]
+
+[[package]]
+name = "spl-programmatic-signer-interface"
 version = "1.0.0"
 dependencies = [
  "codama-macros",
+ "solana-address 2.9.0",
+ "solana-hash",
+ "solana-instruction 4.0.0",
+ "solana-keypair",
+ "solana-message",
+ "solana-program-error",
+ "solana-sdk-ids",
+ "solana-sha256-hasher",
+ "solana-signer",
+ "solana-system-interface",
+ "solana-zero-copy",
+ "spl-programmatic-signer-verifier-interface",
+ "test-case",
+ "wincode",
+]
+
+[[package]]
+name = "spl-programmatic-signer-program"
+version = "0.1.0"
+dependencies = [
  "mollusk-svm",
  "pinocchio",
  "solana-account",
@@ -10305,13 +10295,24 @@ dependencies = [
  "solana-hash",
  "solana-instruction 4.0.0",
  "solana-instruction-error 3.1.0",
+ "solana-keypair",
  "solana-message",
  "solana-program-error",
+ "solana-program-runtime",
  "solana-rent",
- "solana-sdk-ids",
  "solana-sha256-hasher",
+ "solana-signer",
  "solana-system-interface",
- "solana-zero-copy",
+ "spl-programmatic-signer-interface",
+ "spl-programmatic-signer-verifier-interface",
+ "test-case",
+ "wincode",
+]
+
+[[package]]
+name = "spl-programmatic-signer-verifier-interface"
+version = "0.1.0"
+dependencies = [
  "test-case",
  "wincode",
 ]

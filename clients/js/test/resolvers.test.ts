@@ -10,11 +10,13 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
-    ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
-    Ed25519ProgrammaticSignerInstruction,
+    ED25519_VERIFIER_PROGRAM_ADDRESS,
+    PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    ProgrammaticSignerInstruction,
+    ed25519AuthoritySignature,
     getAuthoritySignatureCodec,
     getExecuteInstruction,
-    identifyEd25519ProgrammaticSignerInstruction,
+    identifyProgrammaticSignerInstruction,
     parseExecuteInstruction,
 } from '../src';
 
@@ -30,7 +32,7 @@ const TEST_ACCOUNTS = {
     invokedProgram: getTestAddress(14),
     writable: getTestAddress(15),
     readonly: getTestAddress(16),
-    signerProgram: ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    signerProgram: PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
 } as const;
 const DEFAULT_KEYS: readonly Address[] = [
     TEST_ACCOUNTS.pdaSigner,
@@ -73,9 +75,10 @@ const getExecuteAccounts = (
             })),
         ],
         relaySigners: [...(config.relaySigners ?? [])],
-        signatures: [{ accountIndex: 1, signature: new Uint8Array(64) }],
+        signatures: [ed25519AuthoritySignature(1, new Uint8Array(64))],
+        verifiers: [ED25519_VERIFIER_PROGRAM_ADDRESS],
     });
-    expect(instruction.programAddress).toBe(ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS);
+    expect(instruction.programAddress).toBe(PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS);
     return instruction.accounts;
 };
 
@@ -89,6 +92,7 @@ describe('execute remaining account resolver', () => {
             { address: TEST_ACCOUNTS.writable, role: AccountRole.WRITABLE },
             { address: TEST_ACCOUNTS.readonly, role: AccountRole.READONLY },
             { address: TEST_ACCOUNTS.signerProgram, role: AccountRole.READONLY },
+            { address: ED25519_VERIFIER_PROGRAM_ADDRESS, role: AccountRole.READONLY },
         ]);
     });
 
@@ -127,6 +131,7 @@ describe('execute remaining account resolver', () => {
             { address: TEST_ACCOUNTS.writable, role: AccountRole.READONLY },
             { address: TEST_ACCOUNTS.readonly, role: AccountRole.READONLY },
             { address: TEST_ACCOUNTS.signerProgram, role: AccountRole.READONLY },
+            { address: ED25519_VERIFIER_PROGRAM_ADDRESS, role: AccountRole.READONLY },
         ]);
     });
 
@@ -180,6 +185,7 @@ describe('execute remaining account resolver', () => {
                 instructions: [],
                 relaySigners: [],
                 signatures: [],
+                verifiers: [],
             }),
         ).toThrow('Invalid message header for the supplied account keys');
     });
@@ -203,18 +209,70 @@ describe('execute remaining account resolver', () => {
     });
 });
 
-describe('execute wire format', () => {
-    it('encodes AuthoritySignature with accountIndex and 64-byte signature', () => {
-        const codec = getAuthoritySignatureCodec();
-        const sigA = new Uint8Array(64).fill(3);
+describe('execute verifier accounts', () => {
+    const OTHER_VERIFIER = getTestAddress(20);
+    const getVerifierInstruction = (verifiers: readonly Address[], numVerifiers?: number) =>
+        getExecuteInstruction({
+            accountKeys: [...DEFAULT_KEYS],
+            expectedNonce: EXPECTED_NONCE,
+            header: {
+                numReadonlySignedAccounts: 1,
+                numReadonlyUnsignedAccounts: 2,
+                numRequiredSignatures: 2,
+            },
+            instructions: [{ accounts: [0, 2], data: new Uint8Array([4]), programIdIndex: 6 }],
+            numVerifiers,
+            relaySigners: [],
+            signatures: [],
+            verifiers: [...verifiers],
+        });
 
-        const encoded = codec.encode({ accountIndex: 2, signature: sigA });
-        expect(encoded.length).toBe(65);
-        expect(encoded[0]).toBe(2);
-        expect(codec.decode(encoded)).toEqual({ accountIndex: 2, signature: sigA });
+    it('appends verifier programs read-only after the message accounts and derives numVerifiers', () => {
+        const instruction = getVerifierInstruction([ED25519_VERIFIER_PROGRAM_ADDRESS, OTHER_VERIFIER]);
+        expect(instruction.accounts.slice(DEFAULT_KEYS.length)).toEqual([
+            { address: ED25519_VERIFIER_PROGRAM_ADDRESS, role: AccountRole.READONLY },
+            { address: OTHER_VERIFIER, role: AccountRole.READONLY },
+        ]);
+        expect(parseExecuteInstruction(instruction).data.numVerifiers).toBe(2);
     });
 
-    it('matches the Rust Execute wire format including ShortU16 lengths', () => {
+    it('omits verifier accounts when there are none', () => {
+        const instruction = getVerifierInstruction([]);
+        expect(instruction.accounts).toHaveLength(DEFAULT_KEYS.length);
+        expect(parseExecuteInstruction(instruction).data.numVerifiers).toBe(0);
+    });
+
+    it('rejects more than 255 verifier programs', () => {
+        const verifiers = Array.from({ length: 256 }, () => ED25519_VERIFIER_PROGRAM_ADDRESS);
+        expect(() => getVerifierInstruction(verifiers)).toThrow('Too many verifier programs: 256');
+    });
+});
+
+describe('execute wire format', () => {
+    it('encodes AuthoritySignature with a verifier index and u16-prefixed signature', () => {
+        const codec = getAuthoritySignatureCodec();
+        const edSig = new Uint8Array(64).fill(3);
+        const edEncoded = codec.encode(ed25519AuthoritySignature(2, edSig, 1));
+        expect(edEncoded).toEqual(new Uint8Array([2, 1, 64, 0, ...edSig]));
+        expect(codec.decode(edEncoded)).toEqual({ accountIndex: 2, verifierIndex: 1, signature: edSig });
+    });
+
+    it('defaults ed25519AuthoritySignature to verifier index 0', () => {
+        expect(ed25519AuthoritySignature(2, new Uint8Array(64)).verifierIndex).toBe(0);
+    });
+
+    it('rejects non-64-byte Ed25519 signatures in ed25519AuthoritySignature', () => {
+        expect(() => ed25519AuthoritySignature(0, new Uint8Array(63))).toThrow();
+        expect(() => ed25519AuthoritySignature(0, new Uint8Array(65))).toThrow();
+    });
+
+    it('rejects AuthoritySignature data shorter than its signature length prefix', () => {
+        const codec = getAuthoritySignatureCodec();
+        const encoded = codec.encode(ed25519AuthoritySignature(2, new Uint8Array(64).fill(3)));
+        expect(() => codec.decode(encoded.slice(0, -1))).toThrow();
+    });
+
+    it('matches the Rust Execute wire format including verifier fields and ShortU16 lengths', () => {
         const sig = new Uint8Array(64).fill(9);
         const largeData = new Uint8Array(130).fill(0xab);
         const expectedNonceBytes = addressEncoder.encode(EXPECTED_NONCE);
@@ -232,16 +290,21 @@ describe('execute wire format', () => {
                 { accounts: [0, 4], data: largeData, programIdIndex: 3 },
             ],
             relaySigners: [1],
-            signatures: [{ accountIndex: 1, signature: sig }],
+            signatures: [ed25519AuthoritySignature(1, sig)],
+            verifiers: [ED25519_VERIFIER_PROGRAM_ADDRESS],
         });
 
         const expectedBytes = new Uint8Array([
             3, // Execute discriminator
             1, // signatures len (u8)
             1, // signatures[0].accountIndex
+            0, // signatures[0].verifierIndex
+            64, // signatures[0].signature len (u16 LE)
+            0,
             ...sig,
             1, // relaySigners len (u8)
             1, // relaySigners[0]
+            1, // numVerifiers
             2, // header.numRequiredSignatures
             1, // header.numReadonlySignedAccounts
             2, // header.numReadonlyUnsignedAccounts
@@ -263,9 +326,7 @@ describe('execute wire format', () => {
         ]);
 
         expect(instruction.data).toEqual(expectedBytes);
-        expect(identifyEd25519ProgrammaticSignerInstruction(instruction.data)).toBe(
-            Ed25519ProgrammaticSignerInstruction.Execute,
-        );
+        expect(identifyProgrammaticSignerInstruction(instruction.data)).toBe(ProgrammaticSignerInstruction.Execute);
         expect(parseExecuteInstruction(instruction).data).toEqual({
             discriminator: 3,
             expectedNonce: EXPECTED_NONCE,
@@ -278,8 +339,9 @@ describe('execute wire format', () => {
                 { accounts: [0, 2], data: new Uint8Array([4]), programIdIndex: 6 },
                 { accounts: [0, 4], data: largeData, programIdIndex: 3 },
             ],
+            numVerifiers: 1,
             relaySigners: [1],
-            signatures: [{ accountIndex: 1, signature: sig }],
+            signatures: [{ accountIndex: 1, verifierIndex: 0, signature: sig }],
         });
     });
 });

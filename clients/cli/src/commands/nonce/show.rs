@@ -26,7 +26,7 @@ pub(super) async fn run(
         authority: account.state.authority.to_string(),
         nonce: account.state.nonce.to_string(),
         lamports: account.lamports,
-        owner: spl_ed25519_programmatic_signer_interface::id().to_string(),
+        owner: spl_programmatic_signer_interface::id().to_string(),
     })
 }
 

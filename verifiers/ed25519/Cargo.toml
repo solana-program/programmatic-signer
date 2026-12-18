@@ -1,0 +1,33 @@
+[package]
+name = "spl-programmatic-signer-ed25519-verifier"
+version = "0.1.0"
+description = "Ed25519 signature verifier for the SPL Programmatic Signer program"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["cdylib"]
+
+[package.metadata.solana]
+program-id = "Ed2551919x5ABczVoRKdw3VBzC1N6mnkgxgQWCcheMS6"
+
+[lints]
+workspace = true
+
+[dependencies]
+brine-ed25519 = { workspace = true }
+pinocchio = { workspace = true }
+spl-programmatic-signer-verifier-interface = { workspace = true }
+
+[dev-dependencies]
+mollusk-svm = { workspace = true }
+solana-account = { workspace = true }
+solana-address = { workspace = true, features = ["atomic"] }
+solana-instruction = { workspace = true }
+solana-keypair = { workspace = true }
+solana-program-error = { workspace = true }
+solana-signer = { workspace = true }
+test-case = { workspace = true }

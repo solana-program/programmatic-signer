@@ -13,7 +13,7 @@ use {
     spl_programmatic_signer_cli::{
         NonceCreateOutput, NonceShowOutput, NonceWithdrawExecutionOutput, NonceWithdrawOutput,
     },
-    spl_programmatic_signer_core::{instruction::Instruction, state::Nonce},
+    spl_programmatic_signer_interface::{instruction::Instruction, state::Nonce},
     std::str::FromStr,
     tempfile::NamedTempFile,
 };
@@ -213,14 +213,18 @@ pub async fn withdraws_with_cold_authority(env: &TestEnv) {
     .await;
 }
 
-fn decode_payload_instruction(unsigned: &NonceWithdrawExecutionOutput) -> Instruction<()> {
+fn assert_payload_instruction(unsigned: &NonceWithdrawExecutionOutput, expected: Instruction<'_>) {
     let bytes = BASE64_STANDARD.decode(&unsigned.execution_message).unwrap();
-    let VersionedMessage::V1(message) = wincode::deserialize::<VersionedMessage>(&bytes).unwrap()
+    let VersionedMessage::V1(message) =
+        wincode::deserialize_exact::<VersionedMessage>(&bytes).unwrap()
     else {
         panic!("expected v1 execution message");
     };
     assert_eq!(message.instructions.len(), 2);
-    Instruction::<()>::try_from_bytes(&message.instructions[1].data).unwrap()
+    assert_eq!(
+        Instruction::try_from_bytes(&message.instructions[1].data).unwrap(),
+        expected
+    );
 }
 
 pub async fn prints_execution_message_for_external_cold_authority(env: &TestEnv) {
@@ -247,11 +251,11 @@ pub async fn prints_execution_message_for_external_cold_authority(env: &TestEnv)
     let (partial, partial_stderr) = dump(PARTIAL_SOL);
     assert_eq!(partial, dump(PARTIAL_SOL).0);
     assert!(!partial_stderr.contains("Warning:"), "{partial_stderr}");
-    assert_eq!(
-        decode_payload_instruction(&partial),
+    assert_payload_instruction(
+        &partial,
         Instruction::WithdrawNonce {
             lamports: PARTIAL_LAMPORTS,
-        }
+        },
     );
     assert_eq!(partial.nonce_account, create.nonce_account);
     assert_eq!(partial.current_nonce, create.nonce);
@@ -263,11 +267,11 @@ pub async fn prints_execution_message_for_external_cold_authority(env: &TestEnv)
     // Exact numeric balance emits WithdrawNonce, reports next_nonce in case dust arrives, and
     // warns that it will close the account unless more lamports arrive first.
     let (exact, exact_stderr) = dump(&exact_sol);
-    assert_eq!(
-        decode_payload_instruction(&exact),
+    assert_payload_instruction(
+        &exact,
         Instruction::WithdrawNonce {
             lamports: initial_balance,
-        }
+        },
     );
     assert!(exact.next_nonce.is_some());
     assert!(
@@ -277,7 +281,7 @@ pub async fn prints_execution_message_for_external_cold_authority(env: &TestEnv)
     );
 
     let (all, all_stderr) = dump("ALL");
-    assert_eq!(decode_payload_instruction(&all), Instruction::CloseNonce);
+    assert_payload_instruction(&all, Instruction::CloseNonce);
     assert_eq!(all.lamports, initial_balance);
     assert_eq!(all.next_nonce, None);
     assert!(!all_stderr.contains("Warning:"), "{all_stderr}");
@@ -325,11 +329,11 @@ pub async fn withdraws_with_external_cold_authority(env: &TestEnv) {
     let partial = dump(PARTIAL_SOL);
     // The execution message depends only on the arguments and the current nonce.
     assert_eq!(partial, dump(PARTIAL_SOL));
-    assert_eq!(
-        decode_payload_instruction(&partial),
+    assert_payload_instruction(
+        &partial,
         Instruction::WithdrawNonce {
             lamports: PARTIAL_LAMPORTS,
-        }
+        },
     );
     assert_eq!(partial.nonce_account, create.nonce_account);
     assert_eq!(partial.current_nonce, create.nonce);
@@ -346,7 +350,7 @@ pub async fn withdraws_with_external_cold_authority(env: &TestEnv) {
     assert_eq!(balance(env, &destination).await, PARTIAL_LAMPORTS);
 
     let all = dump("ALL");
-    assert_eq!(decode_payload_instruction(&all), Instruction::CloseNonce);
+    assert_payload_instruction(&all, Instruction::CloseNonce);
     assert_eq!(all.current_nonce, partial.next_nonce.unwrap());
     assert_eq!(
         all.lamports,
@@ -385,11 +389,11 @@ pub async fn exact_numeric_withdraw_stays_capped_when_dusted(env: &TestEnv) {
     ));
     let unsigned: NonceWithdrawExecutionOutput = serde_json::from_slice(&dump.stdout).unwrap();
     assert!(unsigned.next_nonce.is_some());
-    assert_eq!(
-        decode_payload_instruction(&unsigned),
+    assert_payload_instruction(
+        &unsigned,
         Instruction::WithdrawNonce {
             lamports: initial_balance,
-        }
+        },
     );
     let message_bytes = BASE64_STANDARD.decode(&unsigned.execution_message).unwrap();
 
@@ -521,7 +525,7 @@ async fn create_uninitialized_nonce(env: &TestEnv, space: usize) -> (Keypair, Na
             &nonce_account.pubkey(),
             lamports,
             space as u64,
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
         )],
         Some(&env.payer.pubkey()),
         &[&env.payer, &nonce_account],

@@ -4,12 +4,18 @@ use {
     solana_instruction::{AccountMeta, Instruction},
     solana_message::{VersionedMessage, v1},
     solana_signer::Signer,
-    spl_programmatic_signer_core::{message::execution_message, pda::ProgrammaticSigner},
+    spl_programmatic_signer_interface::{
+        message::execution_message, pda::ProgrammaticSigner, schemes::ed25519,
+    },
     std::collections::BTreeSet,
 };
 
 pub fn programmatic_signer(authority: &Address) -> Address {
-    ProgrammaticSigner::derive_address(&spl_ed25519_programmatic_signer_interface::id(), authority)
+    ProgrammaticSigner::derive_address(
+        &spl_programmatic_signer_interface::id(),
+        &ed25519::VERIFIER_ID,
+        authority,
+    )
 }
 
 /// Build the v1 execution message the way `transaction sign` does.
@@ -87,7 +93,7 @@ pub fn build_execution_message_with_relay_signers(
         .collect::<Vec<_>>();
     VersionedMessage::V1(
         execution_message(
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
             nonce_account,
             nonce_authority,
             message.lifetime_specifier,

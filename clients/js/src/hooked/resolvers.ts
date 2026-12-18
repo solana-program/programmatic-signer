@@ -31,7 +31,7 @@ type ExecuteAccountsResolverScope = Readonly<{
 const isValidIndex = (index: number, max: number) => Number.isInteger(index) && index >= 0 && index < max;
 
 /**
- * Builds the outer `Execute` account metas in signed v1 message order (mirroring `core/src/instruction.rs`).
+ * Builds the outer `Execute` account metas in signed v1 message order (mirroring `interface/src/instruction.rs`).
  *
  * Skips write locks on accounts unused by `ConsumeNonce` (`instructions[0].accounts[1]`) or payload
  * instructions (`instructions[1..]`). Only `relaySigners` become outer signers (preserving any
@@ -110,4 +110,19 @@ export const resolveExecutionMessageAccounts = (
             role: isWritable ? AccountRole.WRITABLE : AccountRole.READONLY,
         };
     });
+};
+
+type NumVerifiersResolverScope = Readonly<{
+    args: Readonly<{
+        verifiers: readonly (Address | HasAddress)[];
+    }>;
+}>;
+
+/** Derives the `Execute` `numVerifiers` field from the verifier program accounts appended after the message accounts. */
+export const resolveNumVerifiers = (scope: NumVerifiersResolverScope): number => {
+    const { length } = scope.args.verifiers;
+    if (length > 0xff) {
+        throw new Error(`Too many verifier programs: ${length}`);
+    }
+    return length;
 };

@@ -305,7 +305,7 @@ pub async fn prints_verbose_simulation_result(env: &TestEnv) {
     );
     assert_eq!(
         accounts[&test.nonce_account]["owner"],
-        spl_ed25519_programmatic_signer_interface::id().to_string()
+        spl_programmatic_signer_interface::id().to_string()
     );
 }
 
@@ -648,7 +648,7 @@ pub async fn simulates_at_relay_cpi_depth(env: &TestEnv) {
         [
             format!(
                 "Program {} invoke [1]",
-                spl_ed25519_programmatic_signer_interface::id()
+                spl_programmatic_signer_interface::id()
             ),
             format!(
                 "Program {} invoke [2]",

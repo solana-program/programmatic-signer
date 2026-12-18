@@ -14,8 +14,10 @@ use {
     solana_signer::Signer,
     solana_system_interface::instruction::advance_nonce_account,
     solana_transaction::versioned::VersionedTransaction,
-    spl_ed25519_programmatic_signer_interface::instruction::{AccountIndex, AuthoritySignature},
-    spl_programmatic_signer_core::instruction::execute,
+    spl_programmatic_signer_interface::{
+        instruction::{AccountIndex, AuthoritySignature, execute},
+        schemes::ed25519,
+    },
 };
 
 /// Runtime maximum compute unit limit.
@@ -165,7 +167,7 @@ pub(crate) fn unsigned_transaction(message: v1::Message) -> VersionedTransaction
 /// listed in `Execute::relay_signers` (and marked as signers on the relay transaction).
 pub(super) fn relay_message(
     execution_message: &v1::Message,
-    signatures: Vec<AuthoritySignature>,
+    signatures: Vec<AuthoritySignature<'_>>,
     relay_signers: &[Address],
     fee_payer: &Address,
     durable_nonce: Option<(Address, Address)>,
@@ -179,10 +181,17 @@ pub(super) fn relay_message(
         .filter(|(_, key)| relay_signers.contains(key))
         .map(|(index, _)| AccountIndex::try_from(index).unwrap())
         .collect();
+    // The CLI only produces Ed25519 authority signatures, which all use verifier index 0
+    let verifiers: &[Address] = if signatures.is_empty() {
+        &[]
+    } else {
+        &[ed25519::VERIFIER_ID]
+    };
     let execute = execute(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         signatures,
         relay_signer_indices,
+        verifiers,
         execution_message,
     );
     // A durable nonce transaction must advance its nonce in its first instruction.

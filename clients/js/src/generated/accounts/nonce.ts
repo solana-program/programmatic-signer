@@ -19,6 +19,9 @@ import {
     getStructEncoder,
     getU64Decoder,
     getU64Encoder,
+    getU8Decoder,
+    getU8Encoder,
+    transformEncoder,
     type Account,
     type Address,
     type EncodedAccount,
@@ -30,9 +33,16 @@ import {
     type HasAddress,
     type MaybeAccount,
     type MaybeEncodedAccount,
+    type ReadonlyUint8Array,
 } from '@solana/kit';
 
-export type Nonce = { nonce: Address; authority: Address; initializeSlot: bigint };
+export const NONCE_DISCRIMINATOR = 1;
+
+export function getNonceDiscriminatorBytes(): ReadonlyUint8Array {
+    return getU8Encoder().encode(NONCE_DISCRIMINATOR);
+}
+
+export type Nonce = { discriminator: number; nonce: Address; authority: Address; initializeSlot: bigint };
 
 export type NonceArgs = {
     nonce: Address | HasAddress;
@@ -42,16 +52,21 @@ export type NonceArgs = {
 
 /** Gets the encoder for {@link NonceArgs} account data. */
 export function getNonceEncoder(): FixedSizeEncoder<NonceArgs> {
-    return getStructEncoder([
-        ['nonce', getAddressEncoder()],
-        ['authority', getAddressEncoder()],
-        ['initializeSlot', getU64Encoder()],
-    ]);
+    return transformEncoder(
+        getStructEncoder([
+            ['discriminator', getU8Encoder()],
+            ['nonce', getAddressEncoder()],
+            ['authority', getAddressEncoder()],
+            ['initializeSlot', getU64Encoder()],
+        ]),
+        value => ({ ...value, discriminator: NONCE_DISCRIMINATOR }),
+    );
 }
 
 /** Gets the decoder for {@link Nonce} account data. */
 export function getNonceDecoder(): FixedSizeDecoder<Nonce> {
     return getStructDecoder([
+        ['discriminator', getU8Decoder()],
         ['nonce', getAddressDecoder()],
         ['authority', getAddressDecoder()],
         ['initializeSlot', getU64Decoder()],
@@ -122,5 +137,5 @@ export async function fetchAllMaybeNonce(
 }
 
 export function getNonceSize(): number {
-    return 72;
+    return 73;
 }

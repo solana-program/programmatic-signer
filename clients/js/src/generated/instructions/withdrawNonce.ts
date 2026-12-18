@@ -38,7 +38,7 @@ import {
     type ResolvedInstructionAccount,
     type ResolvedInstructionAccountMeta,
 } from '@solana/kit/program-client-core';
-import { ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
+import { PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS } from '../programs';
 
 export const WITHDRAW_NONCE_DISCRIMINATOR = 1;
 
@@ -47,7 +47,7 @@ export function getWithdrawNonceDiscriminatorBytes(): ReadonlyUint8Array {
 }
 
 export type WithdrawNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountAuthority extends string | AccountMeta<string> = string,
     TAccountNonceAccount extends string | AccountMeta<string> = string,
     TAccountDestination extends string | AccountMeta<string> = string,
@@ -111,7 +111,7 @@ export function getWithdrawNonceInstruction<
     TAccountAuthority extends InstructionSignerInput,
     TAccountNonceAccount extends InstructionAccountInput,
     TAccountDestination extends InstructionAccountInput,
-    TProgramAddress extends Address = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgramAddress extends Address = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
 >(
     input: WithdrawNonceInput<TAccountAuthority, TAccountNonceAccount, TAccountDestination>,
     config?: { programAddress?: TProgramAddress | { readonly address: TProgramAddress } },
@@ -122,7 +122,7 @@ export function getWithdrawNonceInstruction<
     ResolvedInstructionAccountMeta<TAccountDestination, InstructionAccountInputAddress<TAccountDestination>>
 > {
     // Program address.
-    const programAddressInput = config?.programAddress ?? ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
+    const programAddressInput = config?.programAddress ?? PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS;
     const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
 
     // Account meta helper.
@@ -156,7 +156,7 @@ export function getWithdrawNonceInstruction<
 }
 
 export type ParsedWithdrawNonceInstruction<
-    TProgram extends string = typeof ED25519_PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
+    TProgram extends string = typeof PROGRAMMATIC_SIGNER_PROGRAM_ADDRESS,
     TAccountMetas extends readonly AccountMeta[] = readonly AccountMeta[],
 > = {
     programAddress: Address<TProgram>;

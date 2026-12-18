@@ -1,13 +1,13 @@
 === Signing ===
-Execution message hash: 2uUCeL3SgAfTAJz7DSxSf4Uq1w7zXwSMaekuSjbjYHiY
+Execution message hash: 92hVV2Q96A63Xv8wxWDW7FAhsWzoA9tfTyqbt4xLFJQD
 PDA promotion authorities:
-  AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9 (derived signer: 5xD3ZyZHZSBDgSCtTjsmbTucZ858V9pd7vSQeDvKwPpN)
+  AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9 (derived signer: 6FTqcgPmFRy4s2ZffMTksZ4FG3beWg9MCG2YTZ84kZk8)
 
 === Replay protection ===
 Nonce account address: 8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR
-Nonce authority: 5xD3ZyZHZSBDgSCtTjsmbTucZ858V9pd7vSQeDvKwPpN
+Nonce authority: 6FTqcgPmFRy4s2ZffMTksZ4FG3beWg9MCG2YTZ84kZk8
 Expected nonce value (execution message's recent blockhash): YMN9Qj5jPNp7j14VPcML1B6xGgcPWVZUGLFU3Mnyfaf
-Next nonce value (after this message executes): 6h29nt6EtTM6LyAz6M5FjV9XPs78zk1jKzp8ddRyTD5h
+Next nonce value (after this message executes): HpvXrLkV7uQpyj6mSiVJzpsJo4YoQwuuQcC99VkhACVo
 
 === Execution message ===
 Your signatures authorize this message, including its accounts, permissions,
@@ -17,7 +17,7 @@ v1 message:
 {
   "accountKeys": [
     {
-      "pubkey": "5xD3ZyZHZSBDgSCtTjsmbTucZ858V9pd7vSQeDvKwPpN",
+      "pubkey": "6FTqcgPmFRy4s2ZffMTksZ4FG3beWg9MCG2YTZ84kZk8",
       "writable": true,
       "signer": true,
       "source": "transaction"
@@ -41,7 +41,7 @@ v1 message:
       "source": "transaction"
     },
     {
-      "pubkey": "Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm",
+      "pubkey": "PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ",
       "writable": false,
       "signer": false,
       "source": "transaction"
@@ -56,11 +56,11 @@ v1 message:
   "recentBlockhash": "YMN9Qj5jPNp7j14VPcML1B6xGgcPWVZUGLFU3Mnyfaf",
   "instructions": [
     {
-      "program": "spl-ed25519-programmatic-signer",
-      "programId": "Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm",
+      "program": "spl-programmatic-signer",
+      "programId": "PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ",
       "parsed": {
         "info": {
-          "authority": "5xD3ZyZHZSBDgSCtTjsmbTucZ858V9pd7vSQeDvKwPpN",
+          "authority": "6FTqcgPmFRy4s2ZffMTksZ4FG3beWg9MCG2YTZ84kZk8",
           "nonceAccount": "8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR"
         },
         "type": "consumeNonce"
@@ -74,7 +74,7 @@ v1 message:
         "info": {
           "destination": "CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
           "lamports": 1,
-          "source": "5xD3ZyZHZSBDgSCtTjsmbTucZ858V9pd7vSQeDvKwPpN"
+          "source": "6FTqcgPmFRy4s2ZffMTksZ4FG3beWg9MCG2YTZ84kZk8"
         },
         "type": "transfer"
       },

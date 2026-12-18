@@ -54,9 +54,8 @@ solana-transaction = { workspace = true, features = ["wincode"] }
 solana-transaction-status = { workspace = true, features = ["agave-unstable-api"] }
 solana-vote-interface = { workspace = true, features = ["bincode", "wincode"] }
 spl-associated-token-account-interface = { workspace = true }
-spl-ed25519-programmatic-signer-interface = { workspace = true, features = ["client"] }
 spl-memo-interface = { workspace = true }
-spl-programmatic-signer-core = { workspace = true, features = ["client"] }
+spl-programmatic-signer-interface = { workspace = true, features = ["client"] }
 spl-token-2022-interface = { workspace = true }
 spl-token-group-interface = { workspace = true }
 spl-token-metadata-interface = { workspace = true }

@@ -1,6 +1,6 @@
 use {
     crate::common::{
-        execute::build_execution_message_with_relay_signers,
+        execute::{build_execution_message_with_relay_signers, programmatic_signer},
         helpers::{run_psigner, run_psigner_with_input},
     },
     base64::{Engine, prelude::BASE64_STANDARD},
@@ -14,9 +14,8 @@ use {
     solana_signature::Signature,
     solana_signer::Signer,
     solana_system_interface::instruction::transfer,
-    spl_programmatic_signer_core::{
+    spl_programmatic_signer_interface::{
         instruction::{Instruction, close_nonce, initialize_nonce, withdraw_nonce},
-        pda::ProgrammaticSigner,
         state::Nonce,
     },
     std::{fs, str::FromStr},
@@ -61,10 +60,7 @@ impl SignTestEnv {
         }
         .save(&config)
         .unwrap();
-        let pda = ProgrammaticSigner::derive_address(
-            &spl_ed25519_programmatic_signer_interface::id(),
-            &authority.pubkey(),
-        );
+        let pda = programmatic_signer(&authority.pubkey());
         let execution_message = v1::Message::try_compile_with_config(
             &pda,
             &[transfer(&pda, &Address::new_from_array([3; 32]), 1)],
@@ -89,11 +85,7 @@ impl SignTestEnv {
 
     fn add_nonce_authority(&mut self, authority: Address) {
         self.authorities.push(authority.to_string());
-        self.nonce_authority = ProgrammaticSigner::derive_address(
-            &spl_ed25519_programmatic_signer_interface::id(),
-            &authority,
-        )
-        .to_string();
+        self.nonce_authority = programmatic_signer(&authority).to_string();
     }
 
     fn args<'a>(&'a self, extra: &[&'a str]) -> Vec<&'a str> {
@@ -234,13 +226,10 @@ impl SignTestEnv {
         else {
             panic!("expected a v1 authorization message");
         };
-        Nonce {
-            nonce: authorization_message.lifetime_specifier,
-            ..Nonce::default()
-        }
-        .derive_execute_nonce(
-            &spl_ed25519_programmatic_signer_interface::id(),
+        Nonce::derive_execute_nonce(
+            &spl_programmatic_signer_interface::id(),
             &self.nonce_account.parse().unwrap(),
+            &authorization_message.lifetime_specifier,
             &hash(&authorization_message.serialize()),
         )
         .to_string()
@@ -393,10 +382,10 @@ fn signs_authorization_message_offline(format: &str) {
     let consume_ix = &message.instructions()[0];
     assert_eq!(
         message.static_account_keys()[usize::from(consume_ix.program_id_index)],
-        spl_ed25519_programmatic_signer_interface::id()
+        spl_programmatic_signer_interface::id()
     );
     assert_eq!(
-        Instruction::<()>::try_from_bytes(&consume_ix.data),
+        Instruction::try_from_bytes(&consume_ix.data),
         Ok(Instruction::ConsumeNonce)
     );
     assert_eq!(
@@ -567,7 +556,7 @@ fn rejects_non_v1_execution_message(convert: fn(&v1::Message) -> VersionedMessag
 #[test_case(
     |m| {
         m.account_keys[usize::from(m.instructions[0].program_id_index)] =
-            spl_ed25519_programmatic_signer_interface::id();
+            spl_programmatic_signer_interface::id();
         m.instructions[0].data = vec![3];
     },
     "message invokes a disallowed or invalid instruction on the programmatic signer program";
@@ -576,8 +565,8 @@ fn rejects_non_v1_execution_message(convert: fn(&v1::Message) -> VersionedMessag
 #[test_case(
     |m| {
         m.account_keys[usize::from(m.instructions[0].program_id_index)] =
-            spl_ed25519_programmatic_signer_interface::id();
-        m.instructions[0].data = wincode::serialize(&Instruction::<()>::ConsumeNonce).unwrap();
+            spl_programmatic_signer_interface::id();
+        m.instructions[0].data = wincode::serialize(&Instruction::ConsumeNonce).unwrap();
     },
     "message invokes a disallowed or invalid instruction on the programmatic signer program";
     "consume nonce invocation"
@@ -814,10 +803,7 @@ fn independent_signers_produce_identical_messages() {
 fn rejects_signer_outside_explicit_authorities() {
     let mut env = SignTestEnv::new();
     let second = Keypair::new_from_array([4; 32]).pubkey();
-    let second_pda = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &second,
-    );
+    let second_pda = programmatic_signer(&second);
     env.execution_message = v1::Message::try_compile_with_config(
         &second_pda,
         &[transfer(&second_pda, &Address::new_from_array([3; 32]), 1)],
@@ -1178,13 +1164,10 @@ fn rejects_required_relay_signer_with_another_role(role: &str) {
         }
         "execution non-signer" => env.execution_message.account_keys[1],
         "nonce account" => env.nonce_account.parse().unwrap(),
-        "program id" => spl_ed25519_programmatic_signer_interface::id(),
+        "program id" => spl_programmatic_signer_interface::id(),
         "derived execution signer" => {
             let required_relay_signer = Address::new_unique();
-            let pda = ProgrammaticSigner::derive_address(
-                &spl_ed25519_programmatic_signer_interface::id(),
-                &required_relay_signer,
-            );
+            let pda = programmatic_signer(&required_relay_signer);
             env.nonce_authority = Address::new_unique().to_string();
             env.set_instructions(&[
                 transfer(&env.pda, &Address::new_unique(), 1),
@@ -1195,10 +1178,7 @@ fn rejects_required_relay_signer_with_another_role(role: &str) {
         }
         _ => {
             let required_relay_signer = Address::new_unique();
-            let pda = ProgrammaticSigner::derive_address(
-                &spl_ed25519_programmatic_signer_interface::id(),
-                &required_relay_signer,
-            );
+            let pda = programmatic_signer(&required_relay_signer);
             env.nonce_authority = pda.to_string();
             derived_target = Some(pda.to_string());
             required_relay_signer
@@ -1356,7 +1336,7 @@ fn execution_message_json(summary: &str) -> serde_json::Value {
 }
 
 #[test_case(
-    |pda, nonce, _| initialize_nonce(&spl_ed25519_programmatic_signer_interface::id(), nonce, pda),
+    |pda, nonce, _| initialize_nonce(&spl_programmatic_signer_interface::id(), nonce, pda),
     "initializeNonce",
     |pda, nonce, _| serde_json::json!({
         "nonceAccount": nonce.to_string(),
@@ -1365,7 +1345,7 @@ fn execution_message_json(summary: &str) -> serde_json::Value {
     }); "initialize")]
 #[test_case(
     |pda, nonce, destination| withdraw_nonce(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         pda,
         nonce,
         destination,
@@ -1380,7 +1360,7 @@ fn execution_message_json(summary: &str) -> serde_json::Value {
     }); "withdraw")]
 #[test_case(
     |pda, nonce, destination| close_nonce(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         pda,
         nonce,
         destination,
@@ -1402,12 +1382,12 @@ fn summary_decodes_nonce_instructions(
     let destination = Address::new_from_array([5; 32]);
     env.set_instructions(&[instruction(&pda, &nonce_account, &destination)]);
     let summary = env.summary();
-    let program_id = spl_ed25519_programmatic_signer_interface::id().to_string();
+    let program_id = spl_programmatic_signer_interface::id().to_string();
     assert_eq!(
         execution_message_json(&summary)["instructions"],
         serde_json::json!([
             {
-                "program": "spl-ed25519-programmatic-signer",
+                "program": "spl-programmatic-signer",
                 "programId": program_id,
                 "parsed": {
                     "type": "consumeNonce",
@@ -1419,7 +1399,7 @@ fn summary_decodes_nonce_instructions(
                 "stackHeight": 1,
             },
             {
-                "program": "spl-ed25519-programmatic-signer",
+                "program": "spl-programmatic-signer",
                 "programId": program_id,
                 "parsed": {
                     "type": instruction_type,
@@ -1439,7 +1419,7 @@ fn summary_flags_undecoded_instructions_and_their_signers() {
     env.set_instructions(&[
         transfer(&pda, &Address::new_from_array([3; 32]), 1),
         withdraw_nonce(
-            &spl_ed25519_programmatic_signer_interface::id(),
+            &spl_programmatic_signer_interface::id(),
             &pda,
             &Address::new_from_array([4; 32]),
             &Address::new_from_array([5; 32]),
@@ -1497,10 +1477,7 @@ fn summary_excludes_message_only_authority_from_cpi_signers() {
 fn rejects_off_curve_authority() {
     let mut env = SignTestEnv::new();
     let off_curve = env.pda;
-    let chained = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &off_curve,
-    );
+    let chained = programmatic_signer(&off_curve);
     env.set_instructions(&[transfer(&chained, &Address::new_from_array([3; 32]), 1)]);
     env.nonce_authority = chained.to_string();
     env.authorities = vec![off_curve.to_string()];
@@ -1513,10 +1490,7 @@ fn rejects_off_curve_authority() {
 #[test]
 fn rejects_off_curve_required_relay_signer() {
     let env = SignTestEnv::new();
-    let off_curve = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &Address::new_from_array([42; 32]),
-    );
+    let off_curve = programmatic_signer(&Address::new_from_array([42; 32]));
     let address = off_curve.to_string();
     env.break_keypair();
     let output = run_psigner_with_input(
@@ -1545,10 +1519,7 @@ fn rejects_off_curve_required_relay_signer() {
 fn rejects_off_curve_forwarded_signer(as_nonce_authority: bool) {
     let mut env = SignTestEnv::new();
     let unlisted_authority = Keypair::new_from_array([9; 32]).pubkey();
-    let unlisted_pda = ProgrammaticSigner::derive_address(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        &unlisted_authority,
-    );
+    let unlisted_pda = programmatic_signer(&unlisted_authority);
     if as_nonce_authority {
         env.nonce_authority = unlisted_pda.to_string();
     } else {

@@ -8,6 +8,7 @@ use {
     },
     crate::{
         client::{Client, SimulateConfig},
+        commands::ed25519_programmatic_signer,
         output::OutputFormat,
     },
     anyhow::{Context, Result, bail, ensure},
@@ -29,10 +30,8 @@ use {
     solana_rpc_client_types::response::{RpcSimulateTransactionResult, UiTokenAmount},
     solana_transaction::versioned::VersionedTransaction,
     solana_transaction_status::{UiTransactionTokenBalance, option_serializer::OptionSerializer},
-    spl_ed25519_programmatic_signer_interface::instruction::AuthoritySignature,
-    spl_programmatic_signer_core::{
+    spl_programmatic_signer_interface::{
         instruction::execute, message::execution_message as build_execution_message,
-        pda::ProgrammaticSigner,
     },
     spl_token_2022_interface::{
         extension::{
@@ -115,7 +114,7 @@ pub(super) async fn run(
     let required_signers =
         &message.account_keys[..usize::from(message.header.num_required_signatures)];
     let execution_message = build_execution_message(
-        &spl_ed25519_programmatic_signer_interface::id(),
+        &spl_programmatic_signer_interface::id(),
         &command.nonce_account,
         &nonce_authority,
         nonce_hash,
@@ -125,9 +124,10 @@ pub(super) async fn run(
     .context("invalid execution message for simulation")?;
     let relay_signers = (0..execution_message.header.num_required_signatures).collect();
     let instruction = execute(
-        &spl_ed25519_programmatic_signer_interface::id(),
-        Vec::<AuthoritySignature>::new(),
+        &spl_programmatic_signer_interface::id(),
+        Vec::new(),
         relay_signers,
+        &[],
         &execution_message,
     );
     // Simulate replaces the blockhash.
@@ -244,10 +244,7 @@ fn pda_signing_pubkeys<'a>(
     signing_pubkeys
         .into_iter()
         .map(|signing_pubkey| {
-            let pda = ProgrammaticSigner::derive_address(
-                &spl_ed25519_programmatic_signer_interface::id(),
-                signing_pubkey,
-            );
+            let pda = ed25519_programmatic_signer(signing_pubkey);
             (pda.to_string(), signing_pubkey.to_string())
         })
         .collect()

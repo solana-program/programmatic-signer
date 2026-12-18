@@ -1,7 +1,7 @@
 {
-    "name": "@solana-program/ed25519-programmatic-signer",
+    "name": "@solana-program/programmatic-signer",
     "version": "2.0.0",
-    "description": "JavaScript client for the SPL Ed25519 Programmatic Signer program",
+    "description": "JavaScript client for the SPL Programmatic Signer program",
     "homepage": "https://github.com/solana-program/programmatic-signer#readme",
     "bugs": {
         "url": "https://github.com/solana-program/programmatic-signer/issues"

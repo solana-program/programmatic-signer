@@ -16,6 +16,7 @@ import {
 } from '@solana/kit';
 
 export type ProgrammaticSignerSeeds = {
+    verifier: Address | HasAddress;
     authority: Address | HasAddress;
 };
 
@@ -25,11 +26,15 @@ export async function findProgrammaticSignerPda(
 ): Promise<ProgramDerivedAddress> {
     const {
         programAddress:
-            programAddressInput = 'Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm' as Address<'Ed255nx6SsXdu34c2k3tJV8qcitpg2CHbW1bmPNLpsDm'>,
+            programAddressInput = 'PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ' as Address<'PgSigCFDRvhwqYKf7zxFeyKX3uk3u3Q8wPifH3HqQFJ'>,
     } = config;
     const programAddress = typeof programAddressInput === 'string' ? programAddressInput : programAddressInput.address;
     return await getProgramDerivedAddress({
         programAddress,
-        seeds: [getUtf8Encoder().encode('programmatic-signer'), getAddressEncoder().encode(seeds.authority)],
+        seeds: [
+            getUtf8Encoder().encode('programmatic-signer'),
+            getAddressEncoder().encode(seeds.verifier),
+            getAddressEncoder().encode(seeds.authority),
+        ],
     });
 }

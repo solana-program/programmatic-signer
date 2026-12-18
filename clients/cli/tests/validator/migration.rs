@@ -15,7 +15,7 @@ use {
     solana_signer::Signer,
     solana_transaction::Transaction,
     spl_programmatic_signer_cli::{Authorization, NonceCreateOutput, RequiredSigners},
-    spl_programmatic_signer_core::state::Nonce,
+    spl_programmatic_signer_interface::state::Nonce,
     tempfile::NamedTempFile,
 };
 
