@@ -7,6 +7,7 @@ members = [
     "verifiers/ed25519",
     "verifiers/interface",
     "verifiers/mldsa44/interface",
+    "verifiers/mldsa44/program",
 ]
 
 [workspace.package]
@@ -85,6 +86,7 @@ tokio = "1.54.1"
 wincode = { version = "0.6.3", default-features = false }
 
 spl-programmatic-signer-interface = { version = "1.0.0", path = "interface" }
+spl-programmatic-signer-mldsa44-verifier-interface = { version = "0.1.0", path = "verifiers/mldsa44/interface" }
 spl-programmatic-signer-verifier-interface = { version = "0.1.0", path = "verifiers/interface" }
 
 # Use Agave's RocksDB fork
