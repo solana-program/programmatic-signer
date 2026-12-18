@@ -1,0 +1,43 @@
+[package]
+name = "spl-programmatic-signer-mldsa44-verifier-interface"
+version = "0.1.0"
+description = "Interface for the ML-DSA-44 signature verifier of the SPL Programmatic Signer program"
+authors = { workspace = true }
+repository = { workspace = true }
+homepage = { workspace = true }
+license = { workspace = true }
+edition = { workspace = true }
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+client = ["dep:solana-instruction", "dep:solana-sdk-ids"]
+
+[package.metadata.solana]
+program-id = "6WGm5ZRV9xLUVZ6ebdqj1NnWywPHwWvyH5Ugk3DBDyNf"
+
+[lints]
+workspace = true
+
+[dependencies]
+solana-address = { workspace = true, features = ["curve25519", "decode", "sha2"] }
+solana-instruction = { workspace = true, features = ["std", "wincode"], optional = true }
+solana-ml-dsa = { workspace = true }
+solana-sdk-ids = { workspace = true, optional = true }
+solana-sha256-hasher = { workspace = true, features = ["sha2"] }
+spl-programmatic-signer-verifier-interface = { workspace = true }
+wincode = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+fips204 = { workspace = true }
+solana-address = { workspace = true, features = ["atomic"] }
+test-case = { workspace = true }
+
+[[test]]
+name = "test_instruction"
+required-features = ["client"]
+
+[[test]]
+name = "test_state"
+required-features = ["client"]

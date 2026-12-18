@@ -6,6 +6,7 @@ members = [
     "program",
     "verifiers/ed25519",
     "verifiers/interface",
+    "verifiers/mldsa44/interface",
 ]
 
 [workspace.package]
@@ -26,6 +27,7 @@ base64 = "0.23.1"
 brine-ed25519 = "1.0.0"
 clap = "3.2.25"
 codama-macros = "1.0.0"
+fips204 = "0.5.1"
 indoc = "2.0.8"
 jiff = { version = "1.0.1", default-features = false, features = ["std"] }
 libtest-mimic = "0.8.2"
@@ -49,6 +51,7 @@ solana-instruction-error = "3.1.0"
 solana-keypair = "4.0.1"
 solana-loader-v3-interface = "9.0.0"
 solana-message = { version = "5.1.0", default-features = false }
+solana-ml-dsa = "0.1.0"
 solana-native-token = "3.0.0"
 solana-nonce = "3.4.0"
 solana-program-error = "3.0.1"
