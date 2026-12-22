@@ -119,7 +119,10 @@ fn registration_fits_in_one_v1_transaction_but_not_legacy() {
         &payer,
         &register_identity_instructions(&ID, &payer, &PUBLIC_KEY),
         Hash::default(),
-        TransactionConfig::empty().with_compute_unit_limit(1_400_000),
+        // Both limits default to zero in a v1 transaction, so a real one must set them
+        TransactionConfig::empty()
+            .with_compute_unit_limit(1_400_000)
+            .with_loaded_accounts_data_size_limit(64 * 1024 * 1024),
     )
     .unwrap();
     // A v1 transaction is the message followed by one 64-byte signature per required signer

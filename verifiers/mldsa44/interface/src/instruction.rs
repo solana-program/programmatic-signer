@@ -29,7 +29,8 @@ use {
 ///
 /// `RegisterIdentity` carries the 1,312-byte public key, which does not fit in a legacy
 /// transaction (1,232 bytes). All three instructions fit in one v1 transaction (SIMD-0385, up to
-/// 4,096 bytes), which needs a compute unit limit of about 1.1 million.
+/// 4,096 bytes), which needs a compute unit limit of about 1.1 million and a loaded accounts data
+/// size limit. Both limits default to zero in a v1 transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, SchemaRead, SchemaWrite)]
 #[wincode(tag_encoding = "u8")]
 pub enum IdentityInstruction<'a> {
