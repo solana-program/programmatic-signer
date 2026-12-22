@@ -10311,7 +10311,7 @@ dependencies = [
 
 [[package]]
 name = "spl-programmatic-signer-verifier-interface"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "spl-discriminator",
  "test-case",
