@@ -1,8 +1,9 @@
 use pinocchio::{
-    AccountView, Address, ProgramResult, default_allocator, nostd_panic_handler, program_entrypoint,
+    AccountView, Address, ProgramResult, default_allocator, nostd_panic_handler,
+    program_entrypoint_with_r2,
 };
 
-program_entrypoint!(process_instruction);
+program_entrypoint_with_r2!(process_instruction);
 default_allocator!();
 nostd_panic_handler!();
 
