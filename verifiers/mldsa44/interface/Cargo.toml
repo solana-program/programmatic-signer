@@ -22,7 +22,7 @@ workspace = true
 
 [dependencies]
 solana-address = { workspace = true, features = ["curve25519", "decode", "sha2"] }
-solana-instruction = { workspace = true, features = ["std", "wincode"], optional = true }
+solana-instruction = { workspace = true, features = ["wincode"], optional = true }
 solana-ml-dsa = { workspace = true }
 solana-sdk-ids = { workspace = true, optional = true }
 solana-sha256-hasher = { workspace = true, features = ["sha2"] }
