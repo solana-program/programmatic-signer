@@ -18,7 +18,6 @@ use {
 };
 
 const ROW_LEN: usize = PreparedVerifyingKey::<false>::ROW_BYTE_LEN;
-const ROWS: usize = PreparedVerifyingKey::<false>::PUBLIC_KEY_HASH_OFFSET / ROW_LEN;
 
 /// Creates the identity account for `public_key`, funded for its complete size, and prepares
 /// the rows of the key that fit in its first [`MAX_PERMITTED_DATA_INCREASE`] bytes.
@@ -101,14 +100,13 @@ fn prepare(data: &mut [u8], old_len: usize) -> ProgramResult {
     let public_key = VerifyingKey::<false>::ref_from_bytes(&header.public_key)
         .map_err(|_| ProgramError::InvalidAccountData)?;
 
-    let rows_done = (old_len.saturating_sub(IdentityHeader::LEN) / ROW_LEN).min(ROWS);
-    let rows_fit = (prepared.len() / ROW_LEN).min(ROWS);
+    let rows_done = old_len.saturating_sub(IdentityHeader::LEN) / ROW_LEN;
+    // Chunks are the whole rows that fit. They exclude the key hash, which is shorter than a row.
     for (index, row) in prepared
         .as_chunks_mut::<ROW_LEN>()
         .0
         .iter_mut()
         .enumerate()
-        .take(rows_fit)
         .skip(rows_done)
     {
         let row = PreparedVerifyingKey::<false>::borrow_row_mut(row)
