@@ -112,8 +112,9 @@ impl<'a> Identity<'a> {
 }
 
 /// Data of a complete identity account for `public_key`, as registration leaves it. Useful for
-/// tests that need an identity without registering one.
-#[cfg(feature = "client")]
+/// tests that need an identity without registering one. Not available on-chain, where the prepared
+/// key is too large to build on the stack.
+#[cfg(all(feature = "client", not(target_os = "solana")))]
 pub fn identity_data(public_key: &[u8; PUBLIC_KEY_LEN]) -> alloc::vec::Vec<u8> {
     use solana_ml_dsa::ml_dsa_44::VerifyingKey;
 
