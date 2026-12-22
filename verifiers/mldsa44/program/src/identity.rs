@@ -65,7 +65,7 @@ pub fn process_register_identity(
     .invoke_signed(&[Signer::from(&seeds)])?;
 
     let mut data = identity.try_borrow_mut()?;
-    IdentityHeader::init(&mut data, public_key).ok_or(ProgramError::AccountDataTooSmall)?;
+    IdentityHeader::init(&mut data, public_key).map_err(|_| ProgramError::AccountDataTooSmall)?;
     prepare(&mut data, 0)
 }
 
@@ -82,7 +82,7 @@ pub fn process_grow_identity(program_id: &Address, accounts: &mut [AccountView])
     if old_len == IDENTITY_LEN {
         return Err(ProgramError::AccountAlreadyInitialized);
     }
-    if old_len > IDENTITY_LEN || IdentityHeader::view(&identity.try_borrow()?).is_none() {
+    if old_len > IDENTITY_LEN || IdentityHeader::view(&identity.try_borrow()?).is_err() {
         return Err(ProgramError::InvalidAccountData);
     }
 
@@ -97,7 +97,7 @@ pub fn process_grow_identity(program_id: &Address, accounts: &mut [AccountView])
 fn prepare(data: &mut [u8], old_len: usize) -> ProgramResult {
     let complete = data.len() == IDENTITY_LEN;
     let (header, prepared) = data.split_at_mut(IdentityHeader::LEN);
-    let header = IdentityHeader::view(header).ok_or(ProgramError::InvalidAccountData)?;
+    let header = IdentityHeader::view(header).map_err(|_| ProgramError::InvalidAccountData)?;
     let public_key = VerifyingKey::<false>::ref_from_bytes(&header.public_key)
         .map_err(|_| ProgramError::InvalidAccountData)?;
 

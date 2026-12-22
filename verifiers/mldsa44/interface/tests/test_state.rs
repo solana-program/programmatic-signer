@@ -6,7 +6,9 @@ use {
     solana_ml_dsa::ml_dsa_44::VerifyingKey,
     spl_programmatic_signer_mldsa44_verifier_interface::{
         PUBLIC_KEY_LEN,
-        state::{IDENTITY_LEN, Identity, IdentityHeader, PREPARED_KEY_LEN, identity_data},
+        state::{
+            IDENTITY_LEN, Identity, IdentityError, IdentityHeader, PREPARED_KEY_LEN, identity_data,
+        },
     },
     test_case::test_case,
 };
@@ -50,14 +52,33 @@ fn views_complete_identity() {
 #[test_case(IDENTITY_LEN - 1)]
 fn rejects_incomplete_identity(len: usize) {
     let data = identity_data(&public_key());
-    assert!(Identity::view(&data[..len]).is_none());
+    assert_eq!(
+        Identity::view(&data[..len]).err(),
+        Some(IdentityError::InvalidLength)
+    );
 }
 
 #[test]
 fn rejects_trailing_bytes() {
     let mut data = identity_data(&public_key());
     data.push(0);
-    assert!(Identity::view(&data).is_none());
+    assert_eq!(
+        Identity::view(&data).err(),
+        Some(IdentityError::InvalidLength)
+    );
+}
+
+#[test]
+fn rejects_misaligned_data() {
+    let data = identity_data(&public_key());
+    let mut buffer = vec![0; IDENTITY_LEN + 4];
+    // One of the first two offsets is not a multiple of four
+    let offset = usize::from(buffer.as_ptr().addr().is_multiple_of(4));
+    buffer[offset..][..IDENTITY_LEN].copy_from_slice(&data);
+    assert_eq!(
+        Identity::view(&buffer[offset..][..IDENTITY_LEN]).err(),
+        Some(IdentityError::Misaligned)
+    );
 }
 
 #[test_case(0; "uninitialized")]
@@ -66,8 +87,14 @@ fn rejects_trailing_bytes() {
 fn rejects_other_versions(version: u8) {
     let mut data = identity_data(&public_key());
     data[0] = version;
-    assert!(Identity::view(&data).is_none());
-    assert!(IdentityHeader::view(&data).is_none());
+    assert_eq!(
+        Identity::view(&data).err(),
+        Some(IdentityError::UnknownVersion)
+    );
+    assert_eq!(
+        IdentityHeader::view(&data),
+        Err(IdentityError::UnknownVersion)
+    );
 }
 
 #[test_case(IdentityHeader::LEN)]
@@ -85,7 +112,10 @@ fn views_header_of_partial_or_complete_identity(len: usize) {
 #[test]
 fn rejects_truncated_header() {
     let data = identity_data(&public_key());
-    assert!(IdentityHeader::view(&data[..IdentityHeader::LEN - 1]).is_none());
+    assert_eq!(
+        IdentityHeader::view(&data[..IdentityHeader::LEN - 1]),
+        Err(IdentityError::InvalidLength)
+    );
 }
 
 #[test]
@@ -105,5 +135,8 @@ fn init_writes_header_in_place() {
 #[test]
 fn init_rejects_data_shorter_than_header() {
     let mut data = vec![0; IdentityHeader::LEN - 1];
-    assert!(IdentityHeader::init(&mut data, &public_key()).is_none());
+    assert_eq!(
+        IdentityHeader::init(&mut data, &public_key()),
+        Err(IdentityError::InvalidLength)
+    );
 }

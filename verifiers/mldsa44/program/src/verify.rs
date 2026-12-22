@@ -24,7 +24,7 @@ pub fn process_verify(
         return Err(ProgramError::IllegalOwner);
     }
     let data = authority.try_borrow()?;
-    let identity = Identity::view(&data).ok_or(ProgramError::InvalidAccountData)?;
+    let identity = Identity::view(&data).map_err(|_| ProgramError::InvalidAccountData)?;
 
     signing::verify(identity.prepared_key, message, signature)
         .map_err(|_| ProgramError::MissingRequiredSignature)

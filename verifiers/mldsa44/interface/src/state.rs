@@ -16,6 +16,7 @@
 
 use {
     crate::PUBLIC_KEY_LEN,
+    core::fmt,
     solana_ml_dsa::ml_dsa_44::PreparedVerifyingKey,
     wincode::{SchemaRead, SchemaWrite, ZeroCopy},
 };
@@ -25,6 +26,29 @@ pub const PREPARED_KEY_LEN: usize = PreparedVerifyingKey::<false>::BYTE_LEN;
 
 /// Byte length of a complete identity account.
 pub const IDENTITY_LEN: usize = IdentityHeader::LEN + PREPARED_KEY_LEN;
+
+/// Why account data is not a valid identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IdentityError {
+    /// The data has the wrong length, for example because registration is not complete.
+    InvalidLength,
+    /// The layout version is not one this interface knows.
+    UnknownVersion,
+    /// The prepared key is not four-byte aligned in memory. Account data always is on-chain.
+    Misaligned,
+}
+
+impl fmt::Display for IdentityError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::InvalidLength => "identity account data has the wrong length",
+            Self::UnknownVersion => "identity account has an unknown version",
+            Self::Misaligned => "identity account data is not four-byte aligned",
+        })
+    }
+}
+
+impl core::error::Error for IdentityError {}
 
 /// Start of an identity account, before the prepared key.
 #[derive(Clone, Debug, PartialEq, Eq, SchemaRead, SchemaWrite)]
@@ -66,26 +90,35 @@ impl IdentityHeader {
     }
 
     /// Borrows the header of an identity account, which may be complete or still being
-    /// registered. Returns `None` if the data is too short or has another version.
+    /// registered. Fails if the data is too short or has another version.
     #[inline]
-    pub fn view(account_data: &[u8]) -> Option<&Self> {
-        let header = Self::from_bytes(account_data.get(..Self::LEN)?).ok()?;
-        (header.version == Self::PREPARED_VERSION).then_some(header)
+    pub fn view(account_data: &[u8]) -> Result<&Self, IdentityError> {
+        let header = account_data
+            .get(..Self::LEN)
+            .and_then(|data| Self::from_bytes(data).ok())
+            .ok_or(IdentityError::InvalidLength)?;
+        if header.version != Self::PREPARED_VERSION {
+            return Err(IdentityError::UnknownVersion);
+        }
+        Ok(header)
     }
 
     /// Writes the header of a [`Self::PREPARED_VERSION`] identity for `public_key` in place at
-    /// the start of account data, without building it on the stack first. Returns `None` if the
-    /// data is too short.
+    /// the start of account data, without building it on the stack first. Fails if the data is
+    /// too short.
     #[inline]
     pub fn init<'a>(
         account_data: &'a mut [u8],
         public_key: &[u8; PUBLIC_KEY_LEN],
-    ) -> Option<&'a mut Self> {
-        let header = Self::from_bytes_mut(account_data.get_mut(..Self::LEN)?).ok()?;
+    ) -> Result<&'a mut Self, IdentityError> {
+        let header = account_data
+            .get_mut(..Self::LEN)
+            .and_then(|data| Self::from_bytes_mut(data).ok())
+            .ok_or(IdentityError::InvalidLength)?;
         header.version = Self::PREPARED_VERSION;
         header.padding = [0; 3];
         header.public_key.copy_from_slice(public_key);
-        Some(header)
+        Ok(header)
     }
 }
 
@@ -97,16 +130,18 @@ pub struct Identity<'a> {
 }
 
 impl<'a> Identity<'a> {
-    /// Borrows a complete identity from account data. Returns `None` for any other version or
-    /// length, including an account still being registered.
-    pub fn view(account_data: &'a [u8]) -> Option<Self> {
+    /// Borrows a complete identity from account data. Fails for any other version or length,
+    /// including an account still being registered.
+    pub fn view(account_data: &'a [u8]) -> Result<Self, IdentityError> {
         if account_data.len() != IDENTITY_LEN {
-            return None;
+            return Err(IdentityError::InvalidLength);
         }
         let (header, prepared_key) = account_data.split_at(IdentityHeader::LEN);
-        Some(Self {
+        Ok(Self {
             header: IdentityHeader::view(header)?,
-            prepared_key: PreparedVerifyingKey::ref_from_bytes(prepared_key).ok()?,
+            // The length is checked above, which leaves only the alignment
+            prepared_key: PreparedVerifyingKey::ref_from_bytes(prepared_key)
+                .map_err(|_| IdentityError::Misaligned)?,
         })
     }
 }
