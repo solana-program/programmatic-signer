@@ -5,7 +5,7 @@ use {
     solana_address::Address,
     solana_instruction::Instruction,
     spl_programmatic_signer_mldsa44_verifier_interface::{
-        ID,
+        ID, PUBLIC_KEY_LEN,
         instruction::{grow_identity, register_identity, register_identity_instructions},
     },
 };
@@ -27,8 +27,8 @@ pub struct RegisterResult {
     pub compute_units: Vec<u64>,
 }
 
-/// Runs the first `steps` registration instructions, optionally followed by one more, and checks
-/// the last one. Earlier instructions must succeed. By default, all three run and succeed.
+/// Runs the first `steps` registration instructions, optionally followed by more, and checks the
+/// last one. Earlier instructions must succeed. By default, all three run and succeed.
 pub struct RegisterBuilder<'a> {
     mollusk: Mollusk,
     authority: Authority,
@@ -36,10 +36,11 @@ pub struct RegisterBuilder<'a> {
     payer_lamports: u64,
     prefund: u64,
     steps: usize,
-    then: Option<Step>,
+    then: Vec<Step>,
     identity_owner: Option<Address>,
     identity_version: Option<u8>,
     identity_address: Option<Address>,
+    last_public_key: Option<[u8; PUBLIC_KEY_LEN]>,
     payer_is_signer: bool,
     system_program: Option<Address>,
     account_count: Option<usize>,
@@ -55,10 +56,11 @@ impl Default for RegisterBuilder<'_> {
             payer_lamports: PAYER_LAMPORTS,
             prefund: 0,
             steps: 3,
-            then: None,
+            then: vec![],
             identity_owner: None,
             identity_version: None,
             identity_address: None,
+            last_public_key: None,
             payer_is_signer: true,
             system_program: None,
             account_count: None,
@@ -74,10 +76,15 @@ impl<'a> RegisterBuilder<'a> {
         self
     }
 
-    /// Runs `step` after the registration instructions.
+    /// Runs `step` after the registration instructions and any steps already added.
     pub fn then(mut self, step: Step) -> Self {
-        self.then = Some(step);
+        self.then.push(step);
         self
+    }
+
+    /// Runs all three registration instructions after the first `steps`.
+    pub fn then_register_again(self) -> Self {
+        self.then(Step::Register).then(Step::Grow).then(Step::Grow)
     }
 
     pub fn payer_lamports(mut self, lamports: u64) -> Self {
@@ -106,6 +113,13 @@ impl<'a> RegisterBuilder<'a> {
     /// Passes `address` as the identity account to the last instruction.
     pub fn identity_address(mut self, address: Address) -> Self {
         self.identity_address = Some(address);
+        self
+    }
+
+    /// Passes `public_key` to the last instruction, which must be `RegisterIdentity`, without
+    /// changing its accounts.
+    pub fn public_key_of_last(mut self, public_key: [u8; PUBLIC_KEY_LEN]) -> Self {
+        self.last_public_key = Some(public_key);
         self
     }
 
@@ -139,7 +153,7 @@ impl<'a> RegisterBuilder<'a> {
             register_identity_instructions(&ID, &self.payer, &self.authority.public_key)
                 [..self.steps]
                 .to_vec();
-        instructions.extend(self.then.map(|step| match step {
+        instructions.extend(self.then.iter().map(|step| match step {
             Step::Register => register_identity(&ID, &self.payer, &self.authority.public_key),
             Step::Grow => grow_identity(&ID, &identity_address),
         }));
@@ -151,6 +165,9 @@ impl<'a> RegisterBuilder<'a> {
         let identity_index = usize::from(last.accounts.len() == 3);
         if let Some(address) = self.identity_address {
             last.accounts[identity_index].pubkey = address;
+        }
+        if let Some(public_key) = self.last_public_key {
+            last.data[1..].copy_from_slice(&public_key);
         }
         if let Some(address) = self.system_program {
             last.accounts[2].pubkey = address;

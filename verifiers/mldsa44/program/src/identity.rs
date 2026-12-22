@@ -20,7 +20,8 @@ use {
 const ROW_LEN: usize = PreparedVerifyingKey::<false>::ROW_BYTE_LEN;
 
 /// Creates the identity account for `public_key`, funded for its complete size, and prepares
-/// the rows of the key that fit in its first [`MAX_PERMITTED_DATA_INCREASE`] bytes.
+/// the rows of the key that fit in its first [`MAX_PERMITTED_DATA_INCREASE`] bytes. Does nothing
+/// if the account is already registered, complete or not.
 pub fn process_register_identity(
     program_id: &Address,
     accounts: &mut [AccountView],
@@ -35,9 +36,6 @@ pub fn process_register_identity(
     if system_program.address() != &pinocchio_system::ID {
         return Err(ProgramError::IncorrectProgramId);
     }
-    if identity.owned_by(program_id) {
-        return Err(ProgramError::AccountAlreadyInitialized);
-    }
 
     let seed = IdentityAccount::public_key_seed(public_key);
     let (expected, bump) =
@@ -45,6 +43,13 @@ pub fn process_register_identity(
             .ok_or(ProgramError::InvalidSeeds)?;
     if identity.address() != &expected {
         return Err(ProgramError::InvalidSeeds);
+    }
+
+    // Only registering this key creates an account here, so its contents need no other check
+    if identity.owned_by(program_id) {
+        IdentityHeader::view(&identity.try_borrow()?)
+            .map_err(|_| ProgramError::InvalidAccountData)?;
+        return Ok(());
     }
 
     // Fund the complete account now, so growing it needs no payer. `CreateAccountAllowPrefund`
@@ -69,7 +74,7 @@ pub fn process_register_identity(
 }
 
 /// Grows an incomplete identity account by up to [`MAX_PERMITTED_DATA_INCREASE`] bytes and
-/// prepares the rows of the key that now fit.
+/// prepares the rows of the key that now fit. Does nothing if the account is already complete.
 pub fn process_grow_identity(program_id: &Address, accounts: &mut [AccountView]) -> ProgramResult {
     let [identity, ..] = accounts else {
         return Err(ProgramError::NotEnoughAccountKeys);
@@ -78,11 +83,11 @@ pub fn process_grow_identity(program_id: &Address, accounts: &mut [AccountView])
         return Err(ProgramError::IllegalOwner);
     }
     let old_len = identity.data_len();
-    if old_len == IDENTITY_LEN {
-        return Err(ProgramError::AccountAlreadyInitialized);
-    }
     if old_len > IDENTITY_LEN || IdentityHeader::view(&identity.try_borrow()?).is_err() {
         return Err(ProgramError::InvalidAccountData);
+    }
+    if old_len == IDENTITY_LEN {
+        return Ok(());
     }
 
     identity.resize(IDENTITY_LEN.min(old_len.saturating_add(MAX_PERMITTED_DATA_INCREASE)))?;

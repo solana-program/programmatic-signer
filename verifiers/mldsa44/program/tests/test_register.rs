@@ -92,11 +92,48 @@ fn registers_prefunded_identity(prefund: fn(u64) -> u64) {
 #[test_case(1; "after registration")]
 #[test_case(2; "after first growth")]
 #[test_case(3; "complete")]
-fn rejects_registering_twice(steps: usize) {
-    RegisterBuilder::default()
+fn registering_again_changes_nothing(steps: usize) {
+    let registered = RegisterBuilder::default().steps(steps).execute();
+    let again = RegisterBuilder::default()
         .steps(steps)
         .then(Step::Register)
-        .check(Check::err(ProgramError::AccountAlreadyInitialized))
+        .execute();
+    assert_eq!(again.identity, registered.identity);
+    assert_eq!(again.payer, registered.payer);
+}
+
+#[test_case(0; "unregistered")]
+#[test_case(1; "after registration")]
+#[test_case(2; "after first growth")]
+#[test_case(3; "complete")]
+fn full_registration_completes_identity_from_any_state(steps: usize) {
+    let expected = RegisterBuilder::default().execute();
+    let result = RegisterBuilder::default()
+        .steps(steps)
+        .then_register_again()
+        .execute();
+    assert_eq!(result.identity, expected.identity);
+    assert_eq!(result.payer, expected.payer);
+    VerifyBuilder::default().identity(result.identity).execute();
+}
+
+#[test]
+fn rejects_registering_existing_identity_at_address_of_other_key() {
+    // The account passed is this program's, but belongs to another key
+    RegisterBuilder::default()
+        .then(Step::Register)
+        .public_key_of_last(Authority::new(2).public_key)
+        .check(Check::err(ProgramError::InvalidSeeds))
+        .execute();
+}
+
+#[test_case(0; "uninitialized")]
+#[test_case(IdentityHeader::PREPARED_VERSION + 1; "next version")]
+fn rejects_registering_existing_identity_of_other_version(version: u8) {
+    RegisterBuilder::default()
+        .then(Step::Register)
+        .identity_version(version)
+        .check(Check::err(ProgramError::InvalidAccountData))
         .execute();
 }
 
@@ -158,11 +195,10 @@ fn rejects_register_with_missing_accounts(count: usize) {
 }
 
 #[test]
-fn rejects_growing_complete_identity() {
-    RegisterBuilder::default()
-        .then(Step::Grow)
-        .check(Check::err(ProgramError::AccountAlreadyInitialized))
-        .execute();
+fn growing_complete_identity_changes_nothing() {
+    let complete = RegisterBuilder::default().execute();
+    let again = RegisterBuilder::default().then(Step::Grow).execute();
+    assert_eq!(again.identity, complete.identity);
 }
 
 #[test]
@@ -183,11 +219,13 @@ fn rejects_growing_identity_owned_by_other_program() {
         .execute();
 }
 
-#[test_case(0; "uninitialized")]
-#[test_case(IdentityHeader::PREPARED_VERSION + 1; "next version")]
-fn rejects_growing_identity_of_other_version(version: u8) {
+#[test_case(2, 0; "incomplete uninitialized")]
+#[test_case(2, IdentityHeader::PREPARED_VERSION + 1; "incomplete next version")]
+#[test_case(3, IdentityHeader::PREPARED_VERSION + 1; "complete next version")]
+fn rejects_growing_identity_of_other_version(steps: usize, version: u8) {
     RegisterBuilder::default()
-        .steps(2)
+        .steps(steps)
+        .then(Step::Grow)
         .identity_version(version)
         .check(Check::err(ProgramError::InvalidAccountData))
         .execute();

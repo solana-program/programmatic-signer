@@ -24,6 +24,9 @@ use {
 /// Each prepares the parts of the key that fit in the account so far. `Verify` rejects an
 /// identity until it is complete.
 ///
+/// Both instructions succeed without changes if their work is already done, so all three can be
+/// sent whatever the state of the account, including if someone else registers the same key first.
+///
 /// `RegisterIdentity` carries the 1,312-byte public key, which does not fit in a legacy
 /// transaction (1,232 bytes). All three instructions fit in one v1 transaction (SIMD-0385, up to
 /// 4,096 bytes), which needs a compute unit limit of about 1.1 million.
@@ -33,7 +36,8 @@ pub enum IdentityInstruction<'a> {
     /// Creates the identity account for `public_key` at its PDA, funded for its complete size,
     /// and prepares the first part of the key.
     ///
-    /// Anyone can register any public key: the address and contents are fixed by the key.
+    /// Anyone can register any public key: the address and contents are fixed by the key. Does
+    /// nothing if the account is already registered, complete or not.
     ///
     /// Accounts:
     /// - `[writable, signer]` Payer of the identity account's rent
@@ -47,7 +51,8 @@ pub enum IdentityInstruction<'a> {
 
     /// Grows an incomplete identity account by up to 10,240 bytes and prepares the parts of the
     /// key that now fit. The call that completes the account also stores the key's hash.
-    /// Permissionless: the account was funded for its complete size at registration.
+    /// Does nothing if the account is already complete. Permissionless: the account was funded
+    /// for its complete size at registration.
     ///
     /// Accounts:
     /// - `[writable]` Identity account
