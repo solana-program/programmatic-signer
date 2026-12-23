@@ -1,6 +1,6 @@
 [package]
 name = "spl-programmatic-signer-verifier-interface"
-version = "0.1.0"
+version = "1.0.0"
 description = "Interface between the SPL Programmatic Signer program and signature verifier programs"
 authors = { workspace = true }
 repository = { workspace = true }
