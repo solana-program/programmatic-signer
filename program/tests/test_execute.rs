@@ -1453,3 +1453,47 @@ fn hostile_verifier_cannot_make_message_signer_nonce_authority() {
         .check_err(ProgramError::MissingRequiredSignature)
         .execute();
 }
+
+#[test]
+fn rejects_unbound_verifier_without_invoking_it() {
+    // Swapping the verifier to an unrelated executable program (the System Program) that no
+    // programmatic signer in the message commits to must fail with MissingProgrammaticSigner
+    // before any CPI is attempted — not with the unrelated program's error.
+    let authority = Keypair::new();
+    let ed25519_signer =
+        ProgrammaticSigner::derive_address(&ID, &ed25519::VERIFIER_ID, &authority.pubkey());
+    let recipient = Address::new_unique();
+    ExecuteBuilder::default()
+        .authority(&authority)
+        .nonce_authority(ed25519_signer)
+        .funded_account(ed25519_signer)
+        .payload_ix(transfer(&ed25519_signer, &recipient, 1_000_000))
+        .mutate_execute_ix(|ix| {
+            let verifier = ix.accounts.last_mut().unwrap();
+            assert_eq!(verifier.pubkey, ed25519::VERIFIER_ID);
+            verifier.pubkey = solana_system_interface::program::ID;
+        })
+        .check_err(Error::MissingProgrammaticSigner)
+        .execute();
+}
+
+#[test]
+fn unbound_verifier_skips_verification_cpi() {
+    // A valid signature targeting a verifier with no matching programmatic signer in the message
+    // must fail before invoking the verifier CPI, avoiding signature-verification compute costs.
+    let authority = Keypair::new();
+    let other_pda =
+        ProgrammaticSigner::derive_address(&ID, &CLONED_ED25519_VERIFIER_ID, &authority.pubkey());
+    let result = ExecuteBuilder::default()
+        .authority(&authority)
+        .nonce_authority(other_pda)
+        .funded_account(other_pda)
+        .payload_ixs(vec![])
+        .check_err(Error::MissingProgrammaticSigner)
+        .execute();
+    let cu = result.compute_units_consumed();
+    assert!(
+        cu < 5_000,
+        "expected MissingProgrammaticSigner before verifier CPI (<5,000 CU), got {cu} CU"
+    );
+}

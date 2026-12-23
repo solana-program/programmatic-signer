@@ -471,4 +471,8 @@ impl ExecuteResult {
     pub fn nonce_account(&self) -> &Account {
         self.account(&self.nonce_address)
     }
+
+    pub fn compute_units_consumed(&self) -> u64 {
+        self.raw.compute_units_consumed
+    }
 }

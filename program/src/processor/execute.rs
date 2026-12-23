@@ -220,8 +220,34 @@ fn verify_signers(
         let Some(verifier) = verifiers.get(usize::from(sig.verifier_index)) else {
             return Err(Error::InvalidAccountIndex.into());
         };
-        invoke_verifier(
+        let verifier_address = *verifier.address();
+        // The runtime allows self-CPI, but this program does not implement `Verify`
+        if &verifier_address == program_id {
+            return Err(ProgramError::IncorrectProgramId);
+        }
+
+        // The relayer chooses `verifier_index`, so only the programmatic signer's address binds a
+        // signature to its verifier. Derive and locate that PDA before invoking the verifier so an
+        // unbound or hostile verifier is never called via CPI and invalid transactions do not pay
+        // verifier compute costs. Co-signers without a programmatic signer must sign the outer
+        // transaction as relay signers.
+        let (programmatic_address, bump) = ProgrammaticSigner::derive_address_and_bump(
             program_id,
+            &verifier_address,
+            account.address(),
+        );
+        let Some(programmatic_index) = signer_accounts.iter().zip(&verified).enumerate().find_map(
+            |(candidate_index, (candidate, entry))| {
+                (candidate_index != index
+                    && entry.is_none()
+                    && candidate.address() == &programmatic_address)
+                    .then_some(candidate_index)
+            },
+        ) else {
+            return Err(Error::MissingProgrammaticSigner.into());
+        };
+
+        invoke_verifier(
             verifier,
             account,
             sig.signature,
@@ -229,30 +255,9 @@ fn verify_signers(
             &mut verify_data,
         )?;
         verified[index] = Some(VerifiedSigner::Message);
-
-        // Only message signatures allow the program to sign for a programmatic signer, and only
-        // for the one derived under the verifier that accepted the signature
-        let verifier = *verifier.address();
-        let (programmatic_address, bump) =
-            ProgrammaticSigner::derive_address_and_bump(program_id, &verifier, account.address());
-        // The relayer chooses `verifier_index`, so only the programmatic signer's address binds a
-        // signature to its verifier. A signature that authorizes no programmatic signer could be
-        // forged through a verifier that accepts anything, so it can't approve the message.
-        // Co-signers without a programmatic signer must sign the outer transaction as relay
-        // signers.
-        let Some((_, entry)) =
-            signer_accounts
-                .iter()
-                .zip(&mut verified)
-                .find(|(candidate, entry)| {
-                    entry.is_none() && candidate.address() == &programmatic_address
-                })
-        else {
-            return Err(Error::MissingProgrammaticSigner.into());
-        };
-        *entry = Some(VerifiedSigner::Programmatic {
+        verified[programmatic_index] = Some(VerifiedSigner::Programmatic {
             authority_index: sig.account_index,
-            verifier,
+            verifier: verifier_address,
             bump,
         });
     }
@@ -292,18 +297,12 @@ fn verify_signers(
 /// The authority is passed read-only and without signer privilege, even when it also signed the
 /// outer transaction as a relay signer, so the verifier can never act on its behalf.
 fn invoke_verifier(
-    program_id: &Address,
     verifier: &AccountView,
     authority: &AccountView,
     signature: &[u8],
     message_bytes: &[u8],
     verify_data: &mut Vec<u8>,
 ) -> ProgramResult {
-    // The runtime allows self-CPI, but this program does not implement `Verify`
-    if verifier.address() == program_id {
-        return Err(ProgramError::IncorrectProgramId);
-    }
-
     write_verify(signature, message_bytes, verify_data)
         .map_err(|_| ProgramError::InvalidInstructionData)?;
     let instruction = InstructionView {
