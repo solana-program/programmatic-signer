@@ -1,5 +1,5 @@
 use {
-    crate::helpers::{common::Authority, verify_builder::VerifyBuilder},
+    crate::helpers::{authority::Authority, verify_builder::VerifyBuilder},
     mollusk_svm::result::Check,
     solana_account::Account,
     solana_address::Address,
@@ -87,8 +87,9 @@ fn rejects_unregistered_authority() {
 #[test_case(10_240; "after registration")]
 #[test_case(20_480; "after first growth")]
 #[test_case(IDENTITY_LEN - 1; "one byte short")]
+#[test_case(IDENTITY_LEN + 1; "one byte long")]
 #[test_case(0; "empty")]
-fn rejects_incomplete_identity(len: usize) {
+fn rejects_identity_of_wrong_length(len: usize) {
     VerifyBuilder::default()
         .identity_len(len)
         .check(Check::err(ProgramError::InvalidAccountData))

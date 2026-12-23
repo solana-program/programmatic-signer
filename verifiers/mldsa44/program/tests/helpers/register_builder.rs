@@ -1,5 +1,5 @@
 use {
-    crate::helpers::common::{Authority, init_mollusk},
+    crate::helpers::{authority::Authority, common::init_mollusk},
     mollusk_svm::{Mollusk, program::keyed_account_for_system_program, result::Check},
     solana_account::Account,
     solana_address::Address,

@@ -10,7 +10,7 @@ use {
         PUBLIC_KEY_LEN, SIGNATURE_LEN,
         signing::{CONTEXT, verify},
     },
-    test_case::test_case,
+    test_case::test_matrix,
 };
 
 fn keypair(seed: u8) -> (ml_dsa_44::PrivateKey, [u8; PUBLIC_KEY_LEN]) {
@@ -25,25 +25,14 @@ fn check(public_key: &[u8; PUBLIC_KEY_LEN], message: &[u8], signature: &[u8]) ->
 
 // SHAKE256 absorbs 136-byte blocks. Before the message it absorbs `tr` (64 bytes), two framing
 // bytes and the context (23 bytes), so blocks end after 47 and 183 bytes of message.
-#[test_case(0)]
-#[test_case(1)]
-#[test_case(46)]
-#[test_case(47)]
-#[test_case(48)]
-#[test_case(182)]
-#[test_case(183)]
-#[test_case(184)]
-#[test_case(1500)]
-#[test_case(5500)]
-fn verifies_fips204_signatures(len: usize) {
-    for seed in 0..4u8 {
-        let (sk, pk) = keypair(seed);
-        let message: Vec<u8> = (0..len)
-            .map(|i| (i as u8).wrapping_mul(7).wrapping_add(seed))
-            .collect();
-        let signature = sk.try_sign_with_seed(&[9; 32], &message, CONTEXT).unwrap();
-        assert!(check(&pk, &message, &signature), "seed {seed}");
-    }
+#[test_matrix([0, 1, 46, 47, 48, 182, 183, 184, 1500, 5500], [0, 1, 2, 3])]
+fn verifies_fips204_signatures(len: usize, seed: u8) {
+    let (sk, pk) = keypair(seed);
+    let message: Vec<u8> = (0..len)
+        .map(|i| (i as u8).wrapping_mul(7).wrapping_add(seed))
+        .collect();
+    let signature = sk.try_sign_with_seed(&[9; 32], &message, CONTEXT).unwrap();
+    assert!(check(&pk, &message, &signature));
 }
 
 #[test]

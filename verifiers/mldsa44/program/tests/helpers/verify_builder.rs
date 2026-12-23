@@ -1,5 +1,8 @@
 use {
-    crate::helpers::common::{Authority, MESSAGE, init_mollusk},
+    crate::helpers::{
+        authority::Authority,
+        common::{MESSAGE, init_mollusk},
+    },
     mollusk_svm::{
         Mollusk,
         result::{Check, InstructionResult},
@@ -104,7 +107,7 @@ impl<'a> VerifyBuilder<'a> {
         self
     }
 
-    /// Truncates the identity account's data to `len` bytes.
+    /// Truncates or zero-extends the identity account's data to `len` bytes.
     pub fn identity_len(mut self, len: usize) -> Self {
         self.identity_len = Some(len);
         self
@@ -162,7 +165,7 @@ impl<'a> VerifyBuilder<'a> {
             identity.owner = owner;
         }
         if let Some(len) = self.identity_len {
-            identity.data.truncate(len);
+            identity.data.resize(len, 0);
         }
         if let Some(version) = self.identity_version {
             identity.data[0] = version;

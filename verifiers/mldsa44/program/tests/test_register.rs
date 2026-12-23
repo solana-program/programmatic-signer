@@ -1,6 +1,7 @@
 use {
     crate::helpers::{
-        common::{Authority, identity_rent},
+        authority::Authority,
+        common::identity_rent,
         register_builder::{PAYER_LAMPORTS, RegisterBuilder, Step},
         verify_builder::VerifyBuilder,
     },
