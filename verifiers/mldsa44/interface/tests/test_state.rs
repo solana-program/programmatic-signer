@@ -30,7 +30,8 @@ fn views_complete_identity() {
     let public_key = public_key();
     let data = identity_data(&public_key);
     assert_eq!(data.len(), IDENTITY_LEN);
-    assert_eq!(data[..4], [IdentityHeader::PREPARED_VERSION, 0, 0, 0]);
+    // No extra accounts, then the version and padding
+    assert_eq!(data[..4], [0, IdentityHeader::PREPARED_VERSION, 0, 0]);
 
     let identity = Identity::view(&data).unwrap();
     assert_eq!(identity.header, &IdentityHeader::new(&public_key));
@@ -86,7 +87,7 @@ fn rejects_misaligned_data() {
 #[test_case(u8::MAX; "max version")]
 fn rejects_other_versions(version: u8) {
     let mut data = identity_data(&public_key());
-    data[0] = version;
+    data[1] = version;
     assert_eq!(
         Identity::view(&data).err(),
         Some(IdentityError::UnknownVersion)

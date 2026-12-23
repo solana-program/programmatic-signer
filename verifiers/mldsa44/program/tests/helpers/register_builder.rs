@@ -208,7 +208,7 @@ impl<'a> RegisterBuilder<'a> {
             identity.owner = owner;
         }
         if let Some(version) = self.identity_version {
-            identity.data[0] = version;
+            identity.data[1] = version;
         }
         if self.checks.is_empty() {
             self.checks.push(Check::success());

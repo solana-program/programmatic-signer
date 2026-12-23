@@ -168,7 +168,7 @@ impl<'a> VerifyBuilder<'a> {
             identity.data.resize(len, 0);
         }
         if let Some(version) = self.identity_version {
-            identity.data[0] = version;
+            identity.data[1] = version;
         }
 
         let mut accounts = vec![(self.authority.address(), identity)];

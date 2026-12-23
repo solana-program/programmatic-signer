@@ -1,8 +1,11 @@
 //! Identity account layout: an [`IdentityHeader`] followed by the prepared key.
 //!
 //! ```text
-//! version 1: [version = 1][padding: 3][public key: 1312][prepared key: 20544]
+//! version 1: [extra accounts = 0][version = 1][padding: 2][public key: 1312][prepared key: 20544]
 //! ```
+//!
+//! The first byte is the number of accounts `Verify` needs after the authority. This verifier
+//! needs none.
 //!
 //! The prepared key is the public key's expanded form (FIPS 204 `ExpandA`, `NTT(t1 · 2^d)` and
 //! the key hash `tr`), so verification does not redo it: about 90 Keccak permutations, about
@@ -55,10 +58,12 @@ impl core::error::Error for IdentityError {}
 #[wincode(assert_zero_copy)]
 #[repr(C)]
 pub struct IdentityHeader {
+    /// Number of accounts `Verify` needs after the authority, always [`Self::EXTRA_ACCOUNTS`].
+    extra_accounts: u8,
     /// Layout version, [`Self::PREPARED_VERSION`] for every identity today.
     version: u8,
     /// Aligns the prepared key to four bytes.
-    padding: [u8; 3],
+    padding: [u8; 2],
     /// The encoded public key.
     pub public_key: [u8; PUBLIC_KEY_LEN],
 }
@@ -67,6 +72,9 @@ const _: () = assert!(IdentityHeader::LEN == size_of::<IdentityHeader>());
 const _: () = assert!(IdentityHeader::LEN % 4 == 0);
 
 impl IdentityHeader {
+    /// Number of accounts `Verify` needs after the authority.
+    pub const EXTRA_ACCOUNTS: u8 = 0;
+
     /// Version of the layout that stores the prepared key after the header.
     pub const PREPARED_VERSION: u8 = 1;
 
@@ -77,8 +85,9 @@ impl IdentityHeader {
     #[inline]
     pub fn new(public_key: &[u8; PUBLIC_KEY_LEN]) -> Self {
         Self {
+            extra_accounts: Self::EXTRA_ACCOUNTS,
             version: Self::PREPARED_VERSION,
-            padding: [0; 3],
+            padding: [0; 2],
             public_key: *public_key,
         }
     }
@@ -115,8 +124,9 @@ impl IdentityHeader {
             .get_mut(..Self::LEN)
             .and_then(|data| Self::from_bytes_mut(data).ok())
             .ok_or(IdentityError::InvalidLength)?;
+        header.extra_accounts = Self::EXTRA_ACCOUNTS;
         header.version = Self::PREPARED_VERSION;
-        header.padding = [0; 3];
+        header.padding = [0; 2];
         header.public_key.copy_from_slice(public_key);
         Ok(header)
     }
