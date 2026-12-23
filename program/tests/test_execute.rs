@@ -290,18 +290,19 @@ fn validates_nonce_before_verifying_signatures() {
     ExecuteBuilder::default()
         .expected_nonce(Hash::new_from_array([99; 32]))
         .mutate_signatures(|_, sigs| {
-            sigs[0].signature = [0u8; 64];
+            sigs[0].signature = vec![0; 64];
         })
         .check_err(Error::NonceMismatch)
         .execute();
 }
 
 #[test_case(|sigs| sigs[0].account_index = 2; "out of range")]
-#[test_case(|sigs| sigs.push(sigs[0]); "duplicate")]
+#[test_case(|sigs| sigs.push(sigs[0].clone()); "duplicate")]
 #[test_case(
     |sigs| sigs.push(TestSignature {
         account_index: 0,
-        signature: [0u8; 64],
+        verifier_index: 0,
+        signature: vec![0; 64],
     });
     "already programmatic"
 )]
@@ -326,7 +327,7 @@ fn propagates_ed25519_verification_errors() {
     let stranger = Keypair::new();
     ExecuteBuilder::default()
         .mutate_signatures(move |message, sigs| {
-            sigs[0].signature = ed25519_signature(&stranger, message);
+            sigs[0].signature = ed25519_signature(&stranger, message).to_vec();
         })
         .check_err(ProgramError::MissingRequiredSignature)
         .execute();
@@ -376,8 +377,8 @@ fn propagates_ed25519_verification_errors() {
     // Swapping two authorities' valid signatures fails authority binding
     two_authority_transfer()
         .mutate_signatures(|_, sigs| {
-            let first = sigs[0].signature;
-            sigs[0].signature = sigs[1].signature;
+            let first = sigs[0].signature.clone();
+            sigs[0].signature = sigs[1].signature.clone();
             sigs[1].signature = first;
         })
         .execute();
@@ -385,7 +386,7 @@ fn propagates_ed25519_verification_errors() {
     // Second authority failing verification fails the whole instruction
     two_authority_transfer()
         .mutate_signatures(|_, sigs| {
-            sigs[1].signature = [0u8; 64];
+            sigs[1].signature = vec![0; 64];
         })
         .execute();
 }
@@ -408,7 +409,8 @@ fn rejects_forged_identity_key_signature() {
         .mutate_signatures(move |_, sigs| {
             sigs.push(TestSignature {
                 account_index: 1,
-                signature: forged,
+                verifier_index: 0,
+                signature: forged.to_vec(),
             });
         })
         .check_err(ProgramError::MissingRequiredSignature)
@@ -1375,7 +1377,7 @@ fn other_verifier_only_promotes_its_own_programmatic_signer() {
 /// pass it.
 fn forge_signatures(_: &v1::Message, signatures: &mut Vec<TestSignature>) {
     for signature in signatures {
-        signature.signature = [0; 64];
+        signature.signature = vec![0; 64];
     }
 }
 

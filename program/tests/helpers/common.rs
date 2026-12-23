@@ -1,5 +1,5 @@
 use {
-    crate::helpers::nonce_account_builder::NonceAccountBuilder,
+    crate::helpers::{mldsa44, nonce_account_builder::NonceAccountBuilder},
     mollusk_svm::{Mollusk, program::Builtin},
     solana_account::Account,
     solana_address::Address,
@@ -29,6 +29,10 @@ pub fn init_mollusk() -> Mollusk {
     let mut mollusk = Mollusk::new(&ID, "spl_programmatic_signer_program");
     mollusk.add_program(&ed25519::VERIFIER_ID, VERIFIER_PROGRAM_NAME);
     mollusk.add_program(&CLONED_ED25519_VERIFIER_ID, VERIFIER_PROGRAM_NAME);
+    mollusk.add_program(
+        &spl_programmatic_signer_mldsa44_verifier_interface::ID,
+        mldsa44::VERIFIER_PROGRAM_NAME,
+    );
     mollusk.program_cache.add_builtin(Builtin {
         program_id: ACCEPT_ANY_VERIFIER_ID,
         name: ACCEPT_ANY_VERIFIER_NAME,

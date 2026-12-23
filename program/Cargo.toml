@@ -26,6 +26,7 @@ spl-programmatic-signer-interface = { workspace = true }
 spl-programmatic-signer-verifier-interface = { workspace = true }
 
 [dev-dependencies]
+fips204 = { workspace = true }
 mollusk-svm = { workspace = true }
 solana-account = { workspace = true }
 solana-address = { workspace = true, features = ["atomic"] }
@@ -38,5 +39,6 @@ solana-rent = { workspace = true }
 solana-signer = { workspace = true }
 solana-system-interface = { workspace = true, features = ["wincode"] }
 spl-programmatic-signer-interface = { workspace = true, features = ["client"] }
+spl-programmatic-signer-mldsa44-verifier-interface = { workspace = true, features = ["client"] }
 test-case = { workspace = true }
 wincode = { workspace = true }

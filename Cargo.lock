@@ -2576,6 +2576,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
 
 [[package]]
+name = "fips204"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "686fa7143ab7926c3e84a2bbe09714e91c21712da1ad03797faf7d5c6ce5e16f"
+dependencies = [
+ "rand_core 0.6.4",
+ "sha3",
+ "zeroize",
+]
+
+[[package]]
 name = "five8"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4675,6 +4686,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pinocchio-system"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b24e17c769db7cc75a16bba2d70f953c8eaf33ef7d696bdde005cf6d9322833"
+dependencies = [
+ "pinocchio",
+ "solana-address 2.9.0",
+]
+
+[[package]]
 name = "pkcs8"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5907,6 +5928,7 @@ checksum = "77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874"
 dependencies = [
  "digest 0.10.7",
  "keccak 0.1.6",
+ "zeroize",
 ]
 
 [[package]]
@@ -7910,6 +7932,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "solana-ml-dsa"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a3b2840a15081fc4be37b89d0bb5f38e37816db317eda08a9304ecc6143d736f"
+dependencies = [
+ "solana-shake",
+]
+
+[[package]]
 name = "solana-msg"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8974,6 +9005,12 @@ dependencies = [
  "solana-define-syscall 5.4.0",
  "solana-hash-512",
 ]
+
+[[package]]
+name = "solana-shake"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "01afca2d63fff9bb19b61ee09ecc0a7a570b949aee24544d4dc4301a78887d06"
 
 [[package]]
 name = "solana-short-vec"
@@ -10285,9 +10322,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "spl-programmatic-signer-mldsa44-verifier"
+version = "0.1.0"
+dependencies = [
+ "fips204",
+ "mollusk-svm",
+ "pinocchio",
+ "pinocchio-system",
+ "solana-account",
+ "solana-address 2.9.0",
+ "solana-instruction 4.0.0",
+ "solana-ml-dsa",
+ "solana-program-error",
+ "solana-rent",
+ "spl-programmatic-signer-mldsa44-verifier-interface",
+ "spl-programmatic-signer-verifier-interface",
+ "test-case",
+]
+
+[[package]]
+name = "spl-programmatic-signer-mldsa44-verifier-interface"
+version = "0.1.0"
+dependencies = [
+ "fips204",
+ "solana-address 2.9.0",
+ "solana-hash",
+ "solana-instruction 4.0.0",
+ "solana-message",
+ "solana-ml-dsa",
+ "solana-sdk-ids",
+ "solana-sha256-hasher",
+ "spl-programmatic-signer-verifier-interface",
+ "test-case",
+ "wincode",
+]
+
+[[package]]
 name = "spl-programmatic-signer-program"
 version = "0.1.0"
 dependencies = [
+ "fips204",
  "mollusk-svm",
  "pinocchio",
  "solana-account",
@@ -10304,6 +10378,7 @@ dependencies = [
  "solana-signer",
  "solana-system-interface",
  "spl-programmatic-signer-interface",
+ "spl-programmatic-signer-mldsa44-verifier-interface",
  "spl-programmatic-signer-verifier-interface",
  "test-case",
  "wincode",
@@ -10660,7 +10735,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",

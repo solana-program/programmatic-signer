@@ -1,7 +1,10 @@
 use {
-    crate::helpers::common::{
-        ACCEPT_ANY_VERIFIER_ID, ACCEPT_ANY_VERIFIER_NAME, CLONED_ED25519_VERIFIER_ID, decode_state,
-        init_mollusk, initialize_nonce_account,
+    crate::helpers::{
+        common::{
+            ACCEPT_ANY_VERIFIER_ID, ACCEPT_ANY_VERIFIER_NAME, CLONED_ED25519_VERIFIER_ID,
+            decode_state, init_mollusk, initialize_nonce_account,
+        },
+        mldsa44::MlDsa44Authority,
     },
     mollusk_svm::{
         Mollusk,
@@ -18,20 +21,22 @@ use {
     solana_system_interface::instruction::transfer,
     spl_programmatic_signer_interface::{
         ID,
-        instruction::{AccountIndex, AuthoritySignature, execute},
+        instruction::{AccountIndex, AuthoritySignature, VerifierIndex, execute},
         message::execution_message,
         pda::ProgrammaticSigner,
         schemes::ed25519,
     },
+    spl_programmatic_signer_mldsa44_verifier_interface::ID as MLDSA44_VERIFIER_ID,
     std::collections::BTreeMap,
 };
 
 pub const DEFAULT_TRANSFER_LAMPORTS: u64 = 1_000_000;
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct TestSignature {
     pub account_index: AccountIndex,
-    pub signature: ed25519::Signature,
+    pub verifier_index: VerifierIndex,
+    pub signature: Vec<u8>,
 }
 
 type MessageMutation = Box<dyn FnOnce(&mut v1::Message)>;
@@ -40,22 +45,36 @@ type RelaySignersMutation = Box<dyn FnOnce(&mut Vec<AccountIndex>)>;
 type IxMutation = Box<dyn FnOnce(&mut Instruction)>;
 
 enum Authority<'a> {
+    /// An Ed25519 authority, verified by the builder's verifier.
     Signed(&'a Keypair),
+    /// An authority that does not sign, namespaced by the builder's verifier.
     Unsigned(Address),
+    /// An ML-DSA-44 authority, verified by the ML-DSA-44 verifier.
+    MlDsa44(&'a MlDsa44Authority),
 }
 
-impl<'a> Authority<'a> {
+impl Authority<'_> {
     fn pubkey(&self) -> Address {
         match self {
             Self::Signed(kp) => kp.pubkey(),
             Self::Unsigned(addr) => *addr,
+            Self::MlDsa44(authority) => authority.address(),
         }
     }
 
-    fn keypair(&self) -> Option<&'a Keypair> {
+    /// The verifier that checks this authority's signatures, given the builder's verifier.
+    fn verifier(&self, verifier: Address) -> Address {
         match self {
-            Self::Signed(kp) => Some(kp),
+            Self::Signed(_) | Self::Unsigned(_) => verifier,
+            Self::MlDsa44(_) => MLDSA44_VERIFIER_ID,
+        }
+    }
+
+    fn sign(&self, message: &v1::Message) -> Option<Vec<u8>> {
+        match self {
+            Self::Signed(kp) => Some(ed25519_signature(kp, message).to_vec()),
             Self::Unsigned(_) => None,
+            Self::MlDsa44(authority) => Some(authority.sign(message)),
         }
     }
 }
@@ -115,8 +134,8 @@ impl Default for ExecuteBuilder<'_> {
 }
 
 impl<'a> ExecuteBuilder<'a> {
-    /// Sets the verifier program that checks every signature and namespaces the default
-    /// programmatic signer.
+    /// Sets the verifier program that checks Ed25519 signatures and namespaces the programmatic
+    /// signers of Ed25519 and unsigned authorities.
     pub fn verifier(mut self, verifier: Address) -> Self {
         self.verifier = verifier;
         self
@@ -134,6 +153,13 @@ impl<'a> ExecuteBuilder<'a> {
 
     pub fn unsigned_authority(mut self, authority: Address) -> Self {
         self.authorities.push(Authority::Unsigned(authority));
+        self
+    }
+
+    /// Adds an ML-DSA-44 authority with a complete identity account, unless overridden with
+    /// [`Self::account`].
+    pub fn mldsa44_authority(mut self, authority: &'a MlDsa44Authority) -> Self {
+        self.authorities.push(Authority::MlDsa44(authority));
         self
     }
 
@@ -276,8 +302,19 @@ impl<'a> ExecuteBuilder<'a> {
             .iter()
             .map(Authority::pubkey)
             .collect::<Vec<_>>();
-        let programmatic_signer =
-            ProgrammaticSigner::derive_address(&ID, &verifier, &authority_pubkeys[0]);
+        let programmatic_signer = ProgrammaticSigner::derive_address(
+            &ID,
+            &authorities[0].verifier(verifier),
+            &authority_pubkeys[0],
+        );
+        // Each verifier once, in the order of the authorities it verifies
+        let mut verifiers = Vec::new();
+        for authority in &authorities {
+            let authority_verifier = authority.verifier(verifier);
+            if !verifiers.contains(&authority_verifier) {
+                verifiers.push(authority_verifier);
+            }
+        }
         let nonce_authority = nonce_authority.unwrap_or(programmatic_signer);
         let (nonce_address, initial_nonce_account) =
             nonce_account.unwrap_or_else(|| initialize_nonce_account(&mollusk, &nonce_authority));
@@ -306,10 +343,18 @@ impl<'a> ExecuteBuilder<'a> {
             mutation(&mut message);
         }
 
-        let signatures = build_signatures(&message, &authorities, signatures_mutations);
+        let signatures = build_signatures(
+            &message,
+            &authorities,
+            verifier,
+            &verifiers,
+            signatures_mutations,
+        );
         let borrowed_signatures = signatures
             .iter()
-            .map(|sig| AuthoritySignature::new(sig.account_index, 0, &sig.signature))
+            .map(|sig| {
+                AuthoritySignature::new(sig.account_index, sig.verifier_index, &sig.signature)
+            })
             .collect();
         let relay_signers = build_relay_signers(&message, &relay_signers, relay_signers_mutations);
 
@@ -317,20 +362,24 @@ impl<'a> ExecuteBuilder<'a> {
             &ID,
             borrowed_signatures,
             relay_signers,
-            &[verifier],
+            &verifiers,
             &message,
         );
         for mutation in execute_ix_mutations {
             mutation(&mut ix);
         }
 
+        let identities = authorities.iter().filter_map(|authority| match authority {
+            Authority::MlDsa44(authority) => Some((authority.address(), authority.identity())),
+            Authority::Signed(_) | Authority::Unsigned(_) => None,
+        });
         let accounts = resolve_accounts(
             &mollusk,
             &ix,
             programmatic_signer,
             nonce_address,
             initial_nonce_account,
-            account_overrides,
+            identities.chain(account_overrides).collect(),
         );
 
         if checks.is_empty() {
@@ -344,16 +393,20 @@ impl<'a> ExecuteBuilder<'a> {
             recipient,
             nonce_address,
             message,
+            instruction_data_len: ix.data.len(),
             raw,
         }
     }
 }
 
 /// Builds one `TestSignature` per signed authority appearing in the required signer prefix of
-/// `message.account_keys`, then applies any test mutations.
+/// `message.account_keys`, pointing at its verifier in `verifiers`, then applies any test
+/// mutations.
 fn build_signatures(
     message: &v1::Message,
     authorities: &[Authority<'_>],
+    verifier: Address,
+    verifiers: &[Address],
     mutations: Vec<SignaturesMutation>,
 ) -> Vec<TestSignature> {
     let mut signatures: Vec<TestSignature> = message
@@ -362,13 +415,18 @@ fn build_signatures(
         .take(usize::from(message.header.num_required_signatures))
         .enumerate()
         .filter_map(|(index, key)| {
-            let kp = authorities
+            let authority = authorities
                 .iter()
-                .find(|authority| authority.pubkey() == *key)
-                .and_then(Authority::keypair)?;
+                .find(|authority| authority.pubkey() == *key)?;
+            let signature = authority.sign(message)?;
+            let verifier_index = verifiers
+                .iter()
+                .position(|candidate| *candidate == authority.verifier(verifier))
+                .unwrap();
             Some(TestSignature {
                 account_index: AccountIndex::try_from(index).unwrap(),
-                signature: ed25519_signature(kp, message),
+                verifier_index: VerifierIndex::try_from(verifier_index).unwrap(),
+                signature,
             })
         })
         .collect();
@@ -431,6 +489,10 @@ fn resolve_accounts(
             CLONED_ED25519_VERIFIER_ID,
             mollusk_svm::program::create_program_account_loader_v3(&CLONED_ED25519_VERIFIER_ID),
         ),
+        (
+            MLDSA44_VERIFIER_ID,
+            mollusk_svm::program::create_program_account_loader_v3(&MLDSA44_VERIFIER_ID),
+        ),
         mollusk_svm::program::create_keyed_account_for_builtin_program(
             &ACCEPT_ANY_VERIFIER_ID,
             ACCEPT_ANY_VERIFIER_NAME,
@@ -458,6 +520,7 @@ pub struct ExecuteResult {
     pub recipient: Address,
     pub nonce_address: Address,
     pub message: v1::Message,
+    instruction_data_len: usize,
     raw: InstructionResult,
 }
 
@@ -470,5 +533,14 @@ impl ExecuteResult {
 
     pub fn nonce_account(&self) -> &Account {
         self.account(&self.nonce_address)
+    }
+
+    pub fn compute_units(&self) -> u64 {
+        self.raw.compute_units_consumed
+    }
+
+    /// Byte length of the `Execute` instruction data.
+    pub fn instruction_data_len(&self) -> usize {
+        self.instruction_data_len
     }
 }
