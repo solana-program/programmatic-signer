@@ -24,7 +24,10 @@ type ExecuteAccountsResolverScope = Readonly<{
         accountKeys: readonly (Address | HasAddress)[];
         header: MessageHeaderArgs;
         instructions: readonly CompiledInstructionRef[];
+        numVerifiers?: number;
         relaySigners: readonly number[];
+        signatures: readonly { accountIndex: number; verifierIndex: number }[];
+        verifiers: readonly (Address | HasAddress)[];
     }>;
 }>;
 
@@ -40,7 +43,7 @@ const isValidIndex = (index: number, max: number) => Number.isInteger(index) && 
 export const resolveExecutionMessageAccounts = (
     scope: ExecuteAccountsResolverScope,
 ): (AccountMeta | AccountSignerMeta)[] => {
-    const { accountKeys, header, instructions, relaySigners } = scope.args;
+    const { accountKeys, header, instructions, numVerifiers, relaySigners, signatures, verifiers } = scope.args;
     const { numRequiredSignatures, numReadonlySignedAccounts, numReadonlyUnsignedAccounts } = header;
     const numAccounts = accountKeys.length;
     if (
@@ -54,6 +57,18 @@ export const resolveExecutionMessageAccounts = (
         numRequiredSignatures + numReadonlyUnsignedAccounts > numAccounts
     ) {
         throw new Error('Invalid message header for the supplied account keys');
+    }
+
+    if (numVerifiers !== undefined && numVerifiers !== verifiers.length) {
+        throw new Error('Invalid verifier count for the supplied verifier programs');
+    }
+    for (const { accountIndex, verifierIndex } of signatures) {
+        if (!isValidIndex(accountIndex, numRequiredSignatures)) {
+            throw new Error(`Invalid authority index ${accountIndex} for the supplied message header`);
+        }
+        if (!isValidIndex(verifierIndex, verifiers.length)) {
+            throw new Error(`Invalid verifier index ${verifierIndex} for the supplied verifier programs`);
+        }
     }
 
     const relaySignerIndexes = new Set<number>();

@@ -597,6 +597,18 @@
                 {
                   "kind": "argumentValueNode",
                   "name": "relaySigners"
+                },
+                {
+                  "kind": "argumentValueNode",
+                  "name": "signatures"
+                },
+                {
+                  "kind": "argumentValueNode",
+                  "name": "verifiers"
+                },
+                {
+                  "kind": "argumentValueNode",
+                  "name": "numVerifiers"
                 }
               ]
             },
