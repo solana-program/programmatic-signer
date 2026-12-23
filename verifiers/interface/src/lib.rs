@@ -16,6 +16,8 @@
 //! - `accounts[0]` is always the authority. Accounts after it are reserved for the verifier, for
 //!   example an account holding the authority's public key. `Execute` passes only the authority
 //!   today, and may pass more in a future version.
+//! - If the verifier owns the authority account, the first byte of its data is the number of
+//!   accounts `Verify` needs after the authority. It is currently 0 for all verifiers.
 //! - `signature` is opaque to the programmatic signer program and encoded however the scheme
 //!   needs. It may carry more than the signature itself, such as a mode byte or a public key.
 //! - The authority's address is part of its programmatic signer's seeds, together with the
