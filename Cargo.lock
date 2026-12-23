@@ -10191,7 +10191,7 @@ dependencies = [
 
 [[package]]
 name = "spl-programmatic-signer-cli"
-version = "2.0.0"
+version = "3.0.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
